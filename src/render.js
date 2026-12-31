@@ -1,4 +1,4 @@
-import { VIEW_W, VIEW_H, FIELD } from './config.js';
+import { VIEW_W, VIEW_H, FIELD, WAVE_INTRO_TIME } from './config.js';
 import { TAU, clamp, easeOutBack } from './utils.js';
 import { BANGERS, rgba, glow, lowFx, setLowFx, setFxTier, ellipse, poly, starPath, cachedGrad } from './art/draw.js';
 import { SPRITES, drawShieldGuide } from './art/enemies.js';
@@ -323,7 +323,7 @@ export class Renderer {
     ctx.restore();
     if (this.game.waveStartT > 0 && this.game.state === 'playing') {
       // Soft golden "get ready" pulse under the hero.
-      const k = clamp(1 - this.game.waveStartT / 2.8, 0, 1);
+      const k = clamp(1 - this.game.waveStartT / WAVE_INTRO_TIME, 0, 1);
       ctx.save();
       ctx.globalAlpha = (1 - k) * 0.5;
       ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 4;
@@ -337,6 +337,8 @@ export class Renderer {
   drawTelegraphs(ctx) {
     const g = this.game;
     const t = g.time;
+    const pr = g.player.radius; // warnings match the real collision shapes
+
     for (const e of g.enemies) {
       if (e.dead) continue;
       if (e.state === 'spawn') {
@@ -349,8 +351,8 @@ export class Renderer {
       const def = e.def;
       ctx.save();
       if (kind === 'melee') {
-        const half = (def.arc || 1.3) / 2;
-        const reach = def.range + 6;
+        const half = (def.arc || 1.3) / 2 + 0.12;
+        const reach = def.range + pr * 0.65;
         ctx.translate(e.x, e.y);
         ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, reach, e.aim - half, e.aim + half); ctx.closePath();
         ctx.fillStyle = rgba('#ff5d73', 0.08 + 0.17 * p); ctx.fill();
@@ -358,7 +360,7 @@ export class Renderer {
         ctx.beginPath(); ctx.arc(0, 0, reach * (0.35 + 0.65 * p), e.aim - half, e.aim + half);
         ctx.strokeStyle = rgba('#fff1d6', 0.2 + 0.35 * p); ctx.lineWidth = 5; ctx.stroke();
       } else if (kind === 'slam') {
-        const reach = def.slamRadius;
+        const reach = def.slamRadius + pr * 0.4;
         ctx.translate(e.x, e.y);
         ctx.beginPath(); ctx.arc(0, 0, reach, 0, TAU);
         ctx.fillStyle = rgba(e.solid ? '#ffb347' : '#ff7a8a', 0.05 + 0.11 * p); ctx.fill();
@@ -374,7 +376,7 @@ export class Renderer {
         }
       } else if (kind === 'lunge') {
         const len = e.lungeSpeed * def.lungeTime;
-        const wd = e.radius * 1.5;
+        const wd = 2 * (e.radius + pr + 6);
         ctx.translate(e.x, e.y); ctx.rotate(e.aim);
         const gr = ctx.createLinearGradient(0, 0, len, 0);
         gr.addColorStop(0, rgba('#ff5d73', 0.08 + 0.14 * p)); gr.addColorStop(1, rgba('#ff5d73', 0.04 + 0.06 * p));
@@ -387,21 +389,32 @@ export class Renderer {
         ctx.strokeStyle = rgba('#ffe0c2', 0.4 + 0.4 * p); ctx.lineWidth = 2; ctx.stroke();
       } else if (kind === 'shoot' || kind === 'throw') {
         const col = kind === 'shoot' ? '#ffd166' : '#ff9f43';
-        const len = kind === 'shoot' ? 760 : 360;
-        ctx.translate(e.x, e.y); ctx.rotate(e.aim);
-        ctx.strokeStyle = rgba(col, 0.25 + 0.5 * p); ctx.lineWidth = kind === 'shoot' ? 2.4 : 3.2;
-        ctx.setLineDash([kind === 'shoot' ? 9 : 14, 10]); ctx.lineDashOffset = -t * 40;
-        ctx.beginPath(); ctx.moveTo(e.radius + 12, 0); ctx.lineTo(len, 0); ctx.stroke();
-        ctx.setLineDash([]);
-        const tip = kind === 'shoot' ? 70 : 120;
-        poly(ctx, [[e.radius + 12 + tip, 0], [e.radius + 12 + tip - 16, -8], [e.radius + 12 + tip - 16, 8]]);
-        ctx.fillStyle = rgba(col, 0.35 + 0.45 * p); ctx.fill();
-        if (kind === 'throw') {
-          const gr = ctx.createLinearGradient(0, 0, len, 0);
-          gr.addColorStop(0, rgba('#ff9f43', 0.2 + 0.2 * p)); gr.addColorStop(1, rgba('#ff9f43', 0));
-          ctx.fillStyle = gr; ctx.fillRect(e.radius + 10, -20, len, 40);
-          ctx.save(); ctx.translate(e.radius + 26, -4); glow(ctx, '#ffd166', 12);
-          ctx.beginPath(); ctx.arc(0, 0, 8 + p * 9, 0, TAU); ctx.fillStyle = '#cdbb9b'; ctx.fill(); ctx.strokeStyle = '#33271e'; ctx.lineWidth = 2.4; ctx.stroke();
+        const pd = def.projectile || {};
+        const count = kind === 'throw' ? Math.max(1, e.throwCount || 1) : Math.max(1, pd.count || 1);
+        const spread = kind === 'throw' ? (e.throwSpread || 0.26) : (pd.spread || 0);
+        const len = Math.min(760, (pd.speed || 300) * (pd.life || 4));
+        ctx.translate(e.x, e.y);
+        // One ray per projectile in the volley, including enraged Ogre boulders.
+        for (let i = 0; i < count; i++) {
+          const a = (e.aim || 0) + (i - (count - 1) / 2) * spread;
+          ctx.save();
+          ctx.rotate(a);
+          if (kind === 'throw') {
+            const gr = ctx.createLinearGradient(0, 0, len, 0);
+            gr.addColorStop(0, rgba('#ff9f43', 0.2 + 0.2 * p)); gr.addColorStop(1, rgba('#ff9f43', 0));
+            ctx.fillStyle = gr; ctx.fillRect(e.radius + 10, -18, len, 36);
+          }
+          ctx.strokeStyle = rgba(col, 0.25 + 0.5 * p); ctx.lineWidth = kind === 'shoot' ? 2.4 : 3.2;
+          ctx.setLineDash([kind === 'shoot' ? 9 : 14, 10]); ctx.lineDashOffset = -t * 40;
+          ctx.beginPath(); ctx.moveTo(e.radius + 12, 0); ctx.lineTo(len, 0); ctx.stroke();
+          ctx.setLineDash([]);
+          poly(ctx, [[len + 3, 0], [len - 13, -8], [len - 13, 8]]);
+          ctx.fillStyle = rgba(col, 0.35 + 0.45 * p); ctx.fill();
+          if (kind === 'throw') {
+            ctx.save(); ctx.translate(e.radius + 26, 0); glow(ctx, '#ffd166', 12);
+            ctx.beginPath(); ctx.arc(0, 0, 8 + p * 9, 0, TAU); ctx.fillStyle = '#cdbb9b'; ctx.fill(); ctx.strokeStyle = '#33271e'; ctx.lineWidth = 2.4; ctx.stroke();
+            ctx.restore();
+          }
           ctx.restore();
         }
       } else if (kind === 'summon') {
@@ -440,13 +453,41 @@ export class Renderer {
             ctx.fillStyle = rgba(col, 0.4 + 0.5 * p); ctx.fill(); ctx.restore();
           }
         } else {
-          ctx.rotate(e.aim);
-          ctx.strokeStyle = rgba(col, 0.2 + 0.25 * p); ctx.lineWidth = 2; ctx.setLineDash([4, 10]);
-          ctx.beginPath(); ctx.moveTo(e.radius + 16, 0); ctx.lineTo(180, 0); ctx.stroke(); ctx.setLineDash([]);
+          // Fan caster: draw every ray of the volley, not only the middle one.
+          const pd = def.projectile || {};
+          const count = Math.max(1, pd.count || 1);
+          const spread = pd.spread || 0;
+          const len = Math.min(760, (pd.speed || 220) * (pd.life || 4));
+          ctx.save();
+          ctx.rotate(e.aim || 0);
+          ctx.strokeStyle = rgba(col, 0.2 + 0.3 * p); ctx.lineWidth = 2.2; ctx.setLineDash([4, 10]);
+          for (let i = 0; i < count; i++) {
+            ctx.save();
+            ctx.rotate((i - (count - 1) / 2) * spread);
+            ctx.beginPath(); ctx.moveTo(e.radius + 16, 0); ctx.lineTo(len, 0); ctx.stroke();
+            ctx.restore();
+          }
+          ctx.restore();
         }
+      } else if (kind === 'nova') {
+        // Close-range pulse: full danger circle, timed like a slam.
+        // The final boss uses a gold ember pulse so it reads apart from casters.
+        const reach = def.novaRadius || 135;
+        const finalBoss = !!(e.boss && def.finalBoss);
+        const novaCol = finalBoss ? '#ffd166' : '#5ef2ff';
+        const novaEdge = finalBoss ? '#fff0c2' : '#8ff5ff';
+        ctx.translate(e.x, e.y);
+        ctx.beginPath(); ctx.arc(0, 0, reach, 0, TAU);
+        ctx.fillStyle = rgba(novaCol, 0.05 + 0.12 * p); ctx.fill();
+        ctx.setLineDash([12, 10]); ctx.lineDashOffset = -t * 46;
+        ctx.strokeStyle = rgba(novaEdge, 0.4 + 0.5 * p); ctx.lineWidth = 3.2; ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath(); ctx.arc(0, 0, Math.max(2, reach * p), 0, TAU);
+        ctx.fillStyle = rgba(novaCol, 0.16); ctx.fill();
+        ctx.strokeStyle = rgba(novaEdge, 0.55); ctx.lineWidth = 2.4; ctx.stroke();
       } else if (kind === 'charge') {
-        const len = e.chargeSpeed * def.chargeTime + 40;
-        const wd = 82;
+        const len = e.chargeSpeed * (e.enraged ? 1.12 : 1) * def.chargeTime + 40;
+        const wd = 2 * (e.radius + pr + 8);
         ctx.translate(e.x, e.y); ctx.rotate(e.aim);
         const gr = ctx.createLinearGradient(0, 0, len, 0);
         gr.addColorStop(0, rgba('#ff5d73', 0.16 + 0.2 * p)); gr.addColorStop(0.8, rgba('#ff5d73', 0.08 + 0.12 * p)); gr.addColorStop(1, rgba('#ff5d73', 0));
@@ -908,12 +949,12 @@ export class Renderer {
         ctx.restore();
       }
       // Status ticks: stunned or burning
-      if (!spawning && (e.stunT > 0 || e.burnT > 0)) {
+      if (!spawning && (e.stun > 0 || e.burnT > 0)) {
         ctx.save();
         ctx.font = `700 13px ${BANGERS}`; ctx.textAlign = 'center';
-        const lbl = e.stunT > 0 ? '★ STUN' : '🔥';
+        const lbl = e.stun > 0 ? '★ STUN' : '🔥';
         ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,6,22,0.85)'; ctx.strokeText(lbl, e.x, e.y - e.radius * 1.55 - 22);
-        ctx.fillStyle = e.stunT > 0 ? '#ffe066' : '#ff9f43'; ctx.fillText(lbl, e.x, e.y - e.radius * 1.55 - 22);
+        ctx.fillStyle = e.stun > 0 ? '#ffe066' : '#ff9f43'; ctx.fillText(lbl, e.x, e.y - e.radius * 1.55 - 22);
         ctx.restore();
       }
     }

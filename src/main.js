@@ -240,8 +240,12 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (st === 'shop') {
-    if (c === 'Escape' && replaceChoice) closeReplacePicker();
-    else if (c === 'Enter') primaryAction();
+    if (replaceChoice) {
+      // A replacement dialog owns the shop: never let Enter skip the shop.
+      if (c === 'Escape') closeReplacePicker();
+      return;
+    }
+    if (c === 'Enter') primaryAction();
     return;
   }
   if (st === 'chest') {
@@ -565,7 +569,7 @@ const el = {
   buffRow: $('buffRow'), dashChip: $('dashChip'), dashFill: $('dashFill'),
   banner: $('waveBanner'), wbSmall: $('wbSmall'), wbTitle: $('wbTitle'), wbSub: $('wbSub'),
   shopOverlay: $('shopOverlay'), shopCoins: $('shopCoins'), shopHp: $('shopHp'), shopInterest: $('shopInterest'), shopGrid: $('shopGrid'), shopNote: $('shopNote'), shopLoadout: $('shopLoadout'), btnNextWave: $('btnNextWave'), btnNextLabel: $('btnNextLabel'), btnReroll: $('btnReroll'), rerollLabel: $('rerollLabel'), shopEyebrow: $('shopEyebrow'),
-  chestOverlay: $('chestOverlay'), chestIcon: $('chestIcon'), chestName: $('chestName'), chestRarity: $('chestRarity'), chestDesc: $('chestDesc'), chestTag: $('chestTag'), chestEyebrow: $('chestEyebrow'), chestCompare: $('chestCompare'), btnChestYes: $('btnChestYes'),
+  chestOverlay: $('chestOverlay'), chestIcon: $('chestIcon'), chestName: $('chestName'), chestRarity: $('chestRarity'), chestDesc: $('chestDesc'), chestTag: $('chestTag'), chestEyebrow: $('chestEyebrow'), chestCompare: $('chestCompare'), btnChestYes: $('btnChestYes'), btnChestAlt: $('btnChestAlt'), chestAltLabel: $('chestAltLabel'),
   levelClearOverlay: $('levelClearOverlay'), lcLevel: $('lcLevel'), lcInterest: $('lcInterest'), lcSpeedLabel: $('lcSpeedLabel'), lcSpeedBonus: $('lcSpeedBonus'),
   detailOverlay: $('detailOverlay'), detailBody: $('detailBody'),
   rewardOverlay: $('rewardOverlay'), rewardEyebrow: $('rewardEyebrow'), rewardTitle: $('rewardTitle'), rewardCards: $('rewardCards'), rewardFoot: $('rewardFoot'),
@@ -573,7 +577,7 @@ const el = {
   tbSpin: $('tbSpin'), tbSpinGlyph: $('tbSpinGlyph'),
   btnMoney: $('btnMoney'), btnPauseMoney: $('btnPauseMoney'),
   pauseOverlay: $('pauseOverlay'), pauseSummary: $('pauseSummary'), gameoverOverlay: $('gameoverOverlay'),
-  replaceOverlay: $('replaceOverlay'), replaceCards: $('replaceCards'), replaceSub: $('replaceSub'), replaceEyebrow: $('replaceEyebrow'), replaceTitle: $('replaceTitle'), btnReplaceConfirm: $('btnReplaceConfirm'), replaceConfirmLabel: $('replaceConfirmLabel'),
+  replaceOverlay: $('replaceOverlay'), replaceCards: $('replaceCards'), replaceSub: $('replaceSub'), replaceEyebrow: $('replaceEyebrow'), replaceTitle: $('replaceTitle'), btnReplaceConfirm: $('btnReplaceConfirm'), replaceConfirmLabel: $('replaceConfirmLabel'), btnReplaceAlt: $('btnReplaceAlt'), replaceAltLabel: $('replaceAltLabel'),
   rewardSkipLabel: $('rewardSkipLabel'), chestNoLabel: $('chestNoLabel'),
   btnStew: $('btnStew'), stewLabel: $('stewLabel'),
   gameoverTip: $('gameoverTip'), gameoverStats: $('gameoverStats'),
@@ -598,11 +602,11 @@ const OVERLAY_IDS = {
 // Tutorial guide text, one entry per step (index 6 = finished card).
 const TUTORIAL_STEPS = [
   { text: 'Move with WASD or the arrow keys.', touch: 'Drag the left thumb pad to move around.' },
-  { text: 'Hold J or LEFT CLICK to spin clockwise. Faster spin builds momentum and damage.', touch: 'Hold the SWITCH SPIN button to swing. Momentum builds as you spin.' },
-  { text: 'Press L or RIGHT CLICK to flip the spin. A flip after a full swing gives a damage boost. Try it now.', touch: 'Tap SWITCH SPIN to flip direction. A flip after a full swing gives a damage boost. Try it now.' },
+  { text: 'Your weapon spins by itself. Momentum builds as it spins, and higher momentum means stronger hits.', touch: 'Your weapon spins by itself. Momentum builds as it spins, and higher momentum means stronger hits.' },
+  { text: 'Press L or RIGHT CLICK after a swing to switch spin direction. A real REVERSAL boosts damage and keeps most momentum. Try it now.', touch: 'Tap SWITCH SPIN after a swing to make a REVERSAL. A reversal boosts damage and keeps most of your momentum. Try it now.' },
   { text: 'The spinning head is your weapon. Smash the Orc Grunt!', touch: 'Spin into the Orc Grunt to smash it!' },
   { text: 'Press SPACE to dash. You cannot be hit while dashing. Dash once now.', touch: 'Tap DASH to dash. You cannot be hit while dashing.' },
-  { text: 'Last test: smash both grunts. Keep your spin up and watch the pillars.', touch: 'Last test: smash both grunts. Keep your spin up!' },
+  { text: 'Last test: smash both grunts. Switch spin direction to reach them both.', touch: 'Last test: smash both grunts. Tap SWITCH SPIN to reach them both.' },
   { text: 'Tutorial complete! Nicely spun. Press BACK TO TITLE, then enter the pit.', touch: 'Tutorial complete! Nicely spun. Press BACK TO TITLE, then enter the pit.' },
 ];
 const ALL_OVERLAYS = [...Object.values(OVERLAY_IDS), 'campOverlay', 'scoresOverlay', 'replaceOverlay'];
@@ -662,9 +666,9 @@ const TIPS = [
   'Aegis Wardens carry a rune ward: one hit breaks it, but the hit stops your spin. Hit them again while they are open.',
   'Your arms hold the weapon. Arm and hand hits take only 1/5 damage. Armor and gloves change how they look.',
   'Shieldbearers show the spin you need: gold ↻ clockwise, cyan ↺ counter-clockwise.',
-  'A clang wipes your momentum. Flip your spin fast after a clang to keep part of it.',
+  'A clang wipes your momentum. Switch your spin fast after a clang to keep part of it.',
   'Arrows and boulders can be batted away. Heavy void shots cannot: dodge them.',
-  'Reversing after a full swing keeps most of your spin and boosts your backswing.',
+  'Switching spin direction after a swing keeps most of your spin and boosts your backswing.',
   'Kill streaks build a combo: +2.5% damage per kill after the first within 3s, up to +20%.',
   'Gold left in your purse earns 20% interest after every level, up to the cap.',
   'Buy the same weapon again to forge it: +16% base damage per level.',
@@ -1082,7 +1086,7 @@ function renderShop() {
       : o.upgrade && (o.kind === 'armor' || o.kind === 'item')
       ? `<span class="sc-owned lvl-note">OWNED · Lv ${o.level || 1} → Lv ${Math.min(GEAR_MAX_LEVEL, (o.level || 1) + 1)}</span>`
       : o.upgrade && o.kind === 'weapon'
-        ? `<span class="sc-owned lvl-note">YOUR WEAPON · Lv ${wlvlNow} → Lv ${Math.min(WEAPON_MAX_LEVEL, wlvlNow + 1)}</span>`
+        ? `<span class="sc-owned lvl-note">${o.hand === 'off' ? 'OFF-HAND' : 'MAIN HAND'} · Lv ${wlvlNow} → Lv ${Math.min(WEAPON_MAX_LEVEL, wlvlNow + 1)}</span>`
         : !o.upgrade && o.kind === 'weapon' && (o.startLevel || 1) > 1
           ? `<span class="sc-owned lvl-note">COMES FORGED · Lv ${o.startLevel}</span>` : '';
     let replaceNote = '';
@@ -1098,7 +1102,7 @@ function renderShop() {
     } else if (o.kind === 'weapon' && !o.upgrade) {
       const twin = g.hasTwinWield && g.hasTwinWield();
       if (twin && !g.run.weapon2) replaceNote = '<span class="sc-replace">Twin Wield: goes to your free off-hand slot</span>';
-      else if (twin) replaceNote = '<span class="sc-replace">Twin Wield: replaces your main weapon (off-hand kept)</span>';
+      else if (twin) replaceNote = '<span class="sc-replace">Twin Wield: tap to choose main or off-hand</span>';
     }
     const tag = o.tag || o.kind.toUpperCase();
     const tagIcon = o.mythic ? SHOP_KIND_ICON.MYTHIC : (SHOP_KIND_ICON[tag.toUpperCase()] || SHOP_KIND_ICON[o.kind.toUpperCase()] || '•');
@@ -1187,6 +1191,7 @@ function openDropPicker(kind, uid, fromChest = false) {
   if (el.replaceEyebrow) el.replaceEyebrow.textContent = fromChest ? 'CHEST · ITEM SLOTS FULL' : 'SLOTS FULL';
   if (el.replaceTitle) el.replaceTitle.textContent = 'DROP WHICH ITEM?';
   if (el.btnReplaceConfirm) el.btnReplaceConfirm.classList.add('hidden');
+  if (el.btnReplaceAlt) el.btnReplaceAlt.classList.add('hidden');
   if (el.replaceCards) el.replaceCards.innerHTML = newCard + cards;
   if (el.replaceOverlay) el.replaceOverlay.classList.remove('hidden');
 }
@@ -1226,6 +1231,7 @@ function openArmorReplace(uid) {
   if (el.replaceSub) el.replaceSub.textContent = `Your ${slotName.toLowerCase()} slot holds ${curDef.name} (${curRar} Lv ${curGi.lvl}). Replace it with ${offerDef.name} (${newRar}) for 🪙${offer.cost}?`;
   if (el.replaceConfirmLabel) el.replaceConfirmLabel.textContent = `REPLACE · 🪙${offer.cost}`;
   if (el.btnReplaceConfirm) el.btnReplaceConfirm.classList.remove('hidden');
+  if (el.btnReplaceAlt) el.btnReplaceAlt.classList.add('hidden');
   if (el.replaceCards) el.replaceCards.innerHTML = gearRepCard(curDef, curGi, 'REPLACED', 'rep-old') + gearRepCard(offerDef, offerGi, 'NEW PIECE', 'rep-new');
   if (el.replaceOverlay) el.replaceOverlay.classList.remove('hidden');
 }
@@ -1242,7 +1248,8 @@ function weaponRepCard(W, rarityId, lvl, note, cls) {
     </div>`;
 }
 
-/** Ask before a new weapon replaces the one you carry. Shows both. */
+/** Ask before a new weapon replaces the one you carry. Shows both.
+ *  With Twin Wield, the player also picks the hand here. */
 function openWeaponReplace(uid) {
   const g = game;
   const offer = (g.shopOffers || []).find((o) => o.uid === uid);
@@ -1256,18 +1263,41 @@ function openWeaponReplace(uid) {
   const curRarName = (RARITY_BY_ID[curRar] || RARITY_BY_ID.common).name;
   const newRar = offer.rarity || 'common';
   const newRarName = (RARITY_BY_ID[newRar] || RARITY_BY_ID.common).name;
-  if (el.replaceEyebrow) el.replaceEyebrow.textContent = 'WEAPON';
-  if (el.replaceTitle) el.replaceTitle.textContent = 'REPLACE YOUR WEAPON?';
-  if (el.replaceSub) el.replaceSub.textContent = `You carry ${curDef.name} (${curRarName} Lv ${curLvl}). Replace it with ${newDef.name} (${newRarName} Lv 1) for 🪙${offer.cost}? Your old weapon is lost.`;
-  if (el.replaceConfirmLabel) el.replaceConfirmLabel.textContent = `EQUIP · 🪙${offer.cost}`;
+  const startLvl = offer.startLevel || 1;
+  const twin = g.hasTwinWield && g.hasTwinWield();
+  const offDef = twin && g.run.weapon2 ? WEAPONS[g.run.weapon2] : null;
   if (el.btnReplaceConfirm) el.btnReplaceConfirm.classList.remove('hidden');
-  if (el.replaceCards) el.replaceCards.innerHTML = weaponRepCard(curDef, curRar, curLvl, 'REPLACED', 'rep-old') + weaponRepCard(newDef, newRar, 1, 'NEW WEAPON', 'rep-new');
+  if (el.btnReplaceAlt) el.btnReplaceAlt.classList.add('hidden');
+  if (twin && offDef) {
+    const offRar = g.run.weapon2Rarity || 'common';
+    const offLvl = g.run.weapon2Level || 1;
+    if (el.replaceEyebrow) el.replaceEyebrow.textContent = 'WEAPON · TWIN WIELD';
+    if (el.replaceTitle) el.replaceTitle.textContent = 'WHICH HAND?';
+    if (el.replaceSub) el.replaceSub.textContent = `Main: ${curDef.name} (Lv ${curLvl}) · Off-hand: ${offDef.name} (Lv ${offLvl}). Put ${newDef.name} (${newRarName} Lv ${startLvl}) in the hand you pick for 🪙${offer.cost}. The replaced weapon is lost.`;
+    if (el.replaceConfirmLabel) el.replaceConfirmLabel.textContent = `MAIN HAND · 🪙${offer.cost}`;
+    if (el.replaceAltLabel) el.replaceAltLabel.textContent = `OFF-HAND · 🪙${offer.cost}`;
+    if (el.btnReplaceAlt) el.btnReplaceAlt.classList.remove('hidden');
+    if (el.replaceCards) el.replaceCards.innerHTML = weaponRepCard(curDef, curRar, curLvl, 'MAIN HAND · REPLACED', 'rep-old') + weaponRepCard(offDef, offRar, offLvl, 'OFF-HAND · REPLACED', 'rep-old') + weaponRepCard(newDef, newRar, startLvl, 'NEW WEAPON', 'rep-new');
+  } else if (twin) {
+    if (el.replaceEyebrow) el.replaceEyebrow.textContent = 'WEAPON · TWIN WIELD';
+    if (el.replaceTitle) el.replaceTitle.textContent = 'EQUIP OFF-HAND?';
+    if (el.replaceSub) el.replaceSub.textContent = `Your main hand holds ${curDef.name} (${curRarName} Lv ${curLvl}). ${newDef.name} (${newRarName} Lv ${startLvl}) goes into your free off-hand slot for 🪙${offer.cost}.`;
+    if (el.replaceConfirmLabel) el.replaceConfirmLabel.textContent = `EQUIP OFF-HAND · 🪙${offer.cost}`;
+    if (el.replaceCards) el.replaceCards.innerHTML = weaponRepCard(curDef, curRar, curLvl, 'MAIN HAND', 'rep-old') + weaponRepCard(newDef, newRar, startLvl, 'OFF-HAND · NEW WEAPON', 'rep-new');
+  } else {
+    if (el.replaceEyebrow) el.replaceEyebrow.textContent = 'WEAPON';
+    if (el.replaceTitle) el.replaceTitle.textContent = 'REPLACE YOUR WEAPON?';
+    if (el.replaceSub) el.replaceSub.textContent = `You carry ${curDef.name} (${curRarName} Lv ${curLvl}). Replace it with ${newDef.name} (${newRarName} Lv ${startLvl}) for 🪙${offer.cost}? Your old weapon is lost.`;
+    if (el.replaceConfirmLabel) el.replaceConfirmLabel.textContent = `EQUIP · 🪙${offer.cost}`;
+    if (el.replaceCards) el.replaceCards.innerHTML = weaponRepCard(curDef, curRar, curLvl, 'REPLACED', 'rep-old') + weaponRepCard(newDef, newRar, startLvl, 'NEW WEAPON', 'rep-new');
+  }
   if (el.replaceOverlay) el.replaceOverlay.classList.remove('hidden');
 }
 
 function closeReplacePicker() {
   replaceChoice = null;
   if (el.replaceOverlay) el.replaceOverlay.classList.add('hidden');
+  if (el.btnReplaceAlt) el.btnReplaceAlt.classList.add('hidden');
 }
 
 function renderChest() {
@@ -1293,6 +1323,7 @@ function renderChest() {
   let desc = o.desc;
   let compare = '';
   let yes = 'ACCEPT';
+  if (el.btnChestAlt) el.btnChestAlt.classList.add('hidden');
   if (o.kind === 'armor' && !o.upgrade) {
     const slotName = SLOT_LABEL[o.slot || 'chest'] || 'Chest';
     const curId = armorInSlot(g, o.slot || 'chest');
@@ -1314,20 +1345,34 @@ function renderChest() {
     if (list.length >= slots) { desc = `Item slots are full: choose which item to drop. ${o.desc}`; yes = 'CHOOSE DROP'; }
   } else if (o.kind === 'weapon') {
     const curW = WEAPONS[g.run.weapon];
+    const newLvl = o.startLevel || 1;
     if (o.upgrade) {
-      desc = `${curW ? curW.name : 'Your weapon'} is forged to Lv ${(g.run.weaponLevel || 1) + 1}. ${o.desc}`;
+      const off = o.hand === 'off';
+      const fw = WEAPONS[off ? g.run.weapon2 : g.run.weapon];
+      const flvl = off ? (g.run.weapon2Level || 1) : (g.run.weaponLevel || 1);
+      desc = `${fw ? fw.name : 'Your weapon'} (${off ? 'off-hand' : 'main hand'}) is forged to Lv ${flvl + 1}. ${o.desc}`;
     } else {
       const newDef = WEAPONS[o.id];
       if (curW && newDef) {
         const curRar = g.run.weaponRarity || 'common';
         const curLvl = g.run.weaponLevel || 1;
-        if (g.hasTwinWield && g.hasTwinWield() && !g.run.weapon2) {
+        const twin = g.hasTwinWield && g.hasTwinWield();
+        if (twin && !g.run.weapon2) {
           desc = `Twin Wield: ${newDef.name} goes into your free off-hand slot. Your ${curW.name} stays in your main hand.`;
-          compare = weaponRepCard(curW, curRar, curLvl, 'MAIN HAND', 'rep-old') + weaponRepCard(newDef, o.rarity || 'common', 1, 'OFF-HAND · NEW WEAPON', 'rep-new');
+          compare = weaponRepCard(curW, curRar, curLvl, 'MAIN HAND', 'rep-old') + weaponRepCard(newDef, o.rarity || 'common', newLvl, 'OFF-HAND · NEW WEAPON', 'rep-new');
           yes = 'EQUIP OFF-HAND';
+        } else if (twin && g.run.weapon2 && WEAPONS[g.run.weapon2]) {
+          const offDef = WEAPONS[g.run.weapon2];
+          const offRar = g.run.weapon2Rarity || 'common';
+          const offLvl = g.run.weapon2Level || 1;
+          desc = `Twin Wield: choose a hand for ${newDef.name}. Your main hand holds ${curW.name}; your off-hand holds ${offDef.name}. The weapon it replaces is lost.`;
+          compare = weaponRepCard(curW, curRar, curLvl, 'MAIN HAND · REPLACED', 'rep-old') + weaponRepCard(offDef, offRar, offLvl, 'OFF-HAND · REPLACED', 'rep-old') + weaponRepCard(newDef, o.rarity || 'common', newLvl, 'NEW WEAPON', 'rep-new');
+          yes = 'EQUIP MAIN';
+          if (el.chestAltLabel) el.chestAltLabel.textContent = 'EQUIP OFF-HAND';
+          if (el.btnChestAlt) el.btnChestAlt.classList.remove('hidden');
         } else {
           desc = `Replaces your ${curW.name} (${(RARITY_BY_ID[curRar] || RARITY_BY_ID.common).name} Lv ${curLvl}). Your old weapon is lost.`;
-          compare = weaponRepCard(curW, curRar, curLvl, 'REPLACED', 'rep-old') + weaponRepCard(newDef, o.rarity || 'common', 1, 'NEW WEAPON', 'rep-new');
+          compare = weaponRepCard(curW, curRar, curLvl, 'REPLACED', 'rep-old') + weaponRepCard(newDef, o.rarity || 'common', newLvl, 'NEW WEAPON', 'rep-new');
           yes = 'EQUIP';
         }
       }
@@ -1353,7 +1398,7 @@ function renderChest() {
   el.chestOverlay.style.setProperty('--rc', rar.color);
 }
 
-function acceptChest() {
+function acceptChest(hand = 'main') {
   audio.unlock();
   if (game.state !== 'chest' || !game.chestOffer) return;
   const o = game.chestOffer;
@@ -1363,7 +1408,7 @@ function acceptChest() {
     const slots = game.itemSlots ? game.itemSlots() : BASE_ITEM_SLOTS;
     if (list.length >= slots) { openDropPicker('item', null, true); return; }
   }
-  game.acceptChest();
+  game.acceptChest(-1, hand);
 }
 
 function denyChest() {
@@ -1727,9 +1772,9 @@ function updateHud() {
   const clankLive = w.clankT > 0 && w.stun > 0;
   const dirArrow = g.spinDir > 0 ? '↻' : '↺';
   let hint;
-  if (clankLive) hint = `CLANK! Flip ${clankFlip} to keep momentum!`;
+  if (clankLive) hint = `CLANK! Switch spin ${clankFlip} to keep momentum!`;
   else if (w.wipeT > 0) hint = `${w.wipeWhat} wiped your momentum!`;
-  else if (w.stun > 0) hint = 'Recovering — wind up again!';
+  else if (w.stun > 0) hint = 'Recovering — momentum will build again!';
   else if (frenzyOn) hint = 'FRENZY! Momentum does not fade · +8% swing speed';
   else if (w.reversalT > 0) hint = `REVERSAL! +${Math.round((stats.reversalBonus ?? 0.25) * 100)}% backswing — hit now!`;
   else hint = `Spin builds momentum · ${dirArrow}`;
@@ -1755,7 +1800,7 @@ function updateHud() {
         alertTone = tone;
         ui.alertHold = { text, tone, until: nowMs + holdMs };
       };
-      if (clankLive) once('clang', `CLANK! FLIP SPIN ${clankFlip} NOW TO KEEP MOMENTUM!`, 'clank');
+      if (clankLive) once('clang', `CLANK! SWITCH SPIN ${clankFlip} NOW TO KEEP MOMENTUM!`, 'clank');
       else if (w.wipeT > 0) once('clang', `CLANG! ${w.wipeWhat} wiped your momentum.`, 'wipe');
       else if (g.notice && g.notice.t > 0) {
         const tone = g.notice.tone || 'info';
@@ -1771,7 +1816,7 @@ function updateHud() {
   if (p.buffs.frenzy > 0) buffs += `<span class="buff-chip frenzy">🔥 FRENZY ${Math.ceil(p.buffs.frenzy)}s</span>`;
   if (p.buffs.aegis > 0) buffs += `<span class="buff-chip aegis">🛡 AEGIS ${Math.ceil(p.buffs.aegis)}s</span>`;
   if (w.reversalT > 0) buffs += `<span class="buff-chip reversal">↺ REVERSAL +${Math.round((stats.reversalBonus ?? 0.25) * 100)}% ${Math.ceil(w.reversalT)}s</span>`;
-  if (clankLive) buffs += `<span class="buff-chip clank">${clankFlip} FLIP NOW ${w.clankT.toFixed(1)}s</span>`;
+  if (clankLive) buffs += `<span class="buff-chip clank">${clankFlip} SWITCH NOW ${w.clankT.toFixed(1)}s</span>`;
   if (p.wardCharges > 0) buffs += `<span class="buff-chip ward">🛡 WARD ×${p.wardCharges}</span>`;
   // Live-play boosts: combo and timed boosts from kills, coins, dashes and parries.
   if (p.combo > 1) buffs += `<span class="buff-chip combo">⚔ COMBO ×${p.combo} +${Math.round(Math.min(0.2, (p.combo - 1) * 0.025) * 100)}%</span>`;
@@ -2141,14 +2186,22 @@ wireButton('btnReplaceCancel', () => closeReplacePicker());
 wireButton('btnReplaceConfirm', () => {
   if (!replaceChoice || (replaceChoice.mode !== 'armor' && replaceChoice.mode !== 'weapon')) return;
   const uid = replaceChoice.uid;
-  const ok = game.buyOffer(uid);
+  const ok = game.buyOffer(uid, -1, 'main');
+  closeReplacePicker();
+  if (ok === true) renderShop();
+});
+wireButton('btnReplaceAlt', () => {
+  if (!replaceChoice || replaceChoice.mode !== 'weapon') return;
+  const uid = replaceChoice.uid;
+  const ok = game.buyOffer(uid, -1, 'off');
   closeReplacePicker();
   if (ok === true) renderShop();
 });
 wireButton('btnRewardSkip', () => {
   if (game.state === 'reward') game.skipReward();
 });
-wireButton('btnChestYes', acceptChest);
+wireButton('btnChestYes', () => acceptChest('main'));
+wireButton('btnChestAlt', () => acceptChest('off'));
 wireButton('btnChestNo', denyChest);
 wireButton('btnMoney', toggleInfiniteMoney);
 wireButton('btnPauseMoney', toggleInfiniteMoney);

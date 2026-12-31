@@ -1,16 +1,17 @@
 import {
-  FIELD, ARM_LEN, LIMB_DMG_MULT, LIMB_RADIUS, WEAPONS, ENEMIES, WAVES, WAVES_PER_LEVEL, WORLD_LEVELS, STORY_LEVELS, WORLDS, worldForLevel, levelInWorld, RARITY_BY_ID, rollRarity, rollHighRarity, floorRarity, reqOk, ENEMY_COIN_SCALE, GOLD_SCALE, INTEREST_CAP, goldFloor,
+  FIELD, ARM_LEN, LIMB_DMG_MULT, LIMB_RADIUS, WEAPONS, ENEMIES, WAVES, WAVES_PER_LEVEL, WAVE_INTRO_TIME, WORLD_LEVELS, STORY_LEVELS, WORLDS, worldForLevel, levelInWorld, RARITY_BY_ID, RARITIES, rollRarity, rollHighRarity, floorRarity, reqOk, ENEMY_COIN_SCALE, GOLD_SCALE, INTEREST_CAP, goldFloor,
   UPGRADE_BY_ID, PERKS, PERK_BY_ID, POWERUPS,
   ARMOR, ITEMS, SPELLS, SPELL_BY_ID, GEAR_BY_ID, META_UPGRADES, META_BY_ID, metaCost, metaReqOk, makeWaveDef, makeBossDef,
   WEAPON_LEVEL_STEP, WEAPON_MAX_LEVEL, GEAR_MAX_LEVEL, GEAR_LEVEL_STEP, BASE_ITEM_SLOTS, MAX_ITEM_SLOTS,
-  scaledDesc, gearDesc, gearModsFor, weaponDesc, weaponBaseFor, fmtNum, spellCardDesc,
+  scaledDesc, gearDesc, gearModsFor, gearIsFixed, weaponDesc, weaponBaseFor, fmtNum, spellCardDesc,
 } from './config.js';
 import { TAU, clamp, lerp, damp, rand, randInt, pick, shuffle, distXY, angDiff, segDistSq, easeOutQuad, mulberry32, rpick, shuffleWith } from './utils.js';
-import { enemyScale, parTimeForLevel } from './balance.js';
+import { enemyScale, bossHpTargetForLevel, parTimeForLevel } from './balance.js';
 import { Weapon } from './weapon.js';
 import { makeHeroLook } from './art/hero.js';
 
 const HURT_IFRAMES = 0.55;
+const PERK_MAX_STACKS = 3;
 const META_KEY = 'floppyFoe.meta.v1';
 const SETTINGS_KEY = 'floppyFoe.settings.v1';
 const SAVE_KEY = 'floppyFoe.save.v1';
@@ -18,6 +19,9 @@ const INFINITE_COINS = 99999;
 const MAX_SCORES = 10;
 const MAX_SPAWN_PORTALS = 6; // peak limit: more foes arrive one portal at a time
 const spinArrow = (dir) => (dir > 0 ? '↻' : '↺');
+const RARITY_ORDER = RARITIES.map((r) => r.id);
+/** Keep the better of two rarity ids (normal gear never rolls Mythic). */
+const betterRarity = (a, b) => (RARITY_ORDER.indexOf(b) > RARITY_ORDER.indexOf(a) ? b : (RARITY_BY_ID[a] ? a : 'common'));
 /** True when any item in the list is marked dead (no closure or copied list). */
 function hasDead(list) {
   for (let i = 0; i < list.length; i++) if (list[i].dead) return true;
@@ -252,6 +256,7 @@ export class Game {
     this.chestOffer = null;
     this.chestMsg = '';
     this.waveDef = null;
+    this.waveSnapshot = null; // run/stats/HP at the start of the current wave (Continue restores this)
     this.waveTimer = 0;
     this.waveStartT = 0;
     this.clearT = 0;
@@ -291,7 +296,7 @@ export class Game {
   startTutorial() {
     this.newRun(false);
     this.run.mode = 'tutorial';
-    this.tutorial = { step: 0, moveD: 0, lx: this.player.x, ly: this.player.y, prevDir: 1, dashSeen: false, spawnedStep: -1, t: 0 };
+    this.tutorial = { step: 0, moveD: 0, lx: this.player.x, ly: this.player.y, reversalSeen: false, dashSeen: false, spawnedStep: -1, t: 0 };
     this.wave = 1; this.level = 1; this.stage = 1;
     this.waveDef = { name: 'Training Ground', sub: '', level: 1, stage: 1, wavesInLevel: 1, enemies: {}, pillars: 0 };
     this.state = 'playing';
@@ -314,8 +319,8 @@ export class Game {
     const t = this.tutorial; if (!t) return;
     t.spawnedStep = -1;
     if (step === 2) {
-      t.prevDir = this.spinDir;
-      this.spawnTutorialGrunt(999, 0, 1); // reversal practice dummy: it cannot die and hits for 1
+      t.reversalSeen = false;
+      this.spawnTutorialGrunt(999, 0, 1); // reversal practice dummy: it cannot die and does no damage
     } else if (step === 3) {
       this.enemies = [];
       this.spawnTutorialGrunt(26, 4, 1);
@@ -343,7 +348,7 @@ export class Game {
     } else if (step === 1) {
       if (w.spin >= 0.6) advance();
     } else if (step === 2) {
-      if (this.spinDir !== t.prevDir) advance();
+      if (t.reversalSeen) advance(); // only a real reversal arms the bonus and passes this step
     } else if (step === 3) {
       if (t.spawnedStep === 3 && alive === 0) advance();
     } else if (step === 4) {
@@ -514,6 +519,7 @@ export class Game {
 
   /** True when another copy of this perk would still do something at any rarity. */
   perkCanStack(id) {
+    if (((this.run && this.run.perks && this.run.perks[id]) || 0) >= PERK_MAX_STACKS) return false;
     return this.perkNextText(id, 1) !== '' || this.perkNextText(id, RARITY_BY_ID.legendary.eff) !== '';
   }
 
@@ -559,9 +565,24 @@ export class Game {
     return !!this.saveData;
   }
 
+  /** Keep the run, stats and health from the start of this wave. A saved
+   *  'playing' state restores this snapshot, so reloading mid-wave never keeps
+   *  rewards earned from that wave. */
+  snapshotWaveStart() {
+    try {
+      this.waveSnapshot = {
+        run: JSON.parse(JSON.stringify(this.run)),
+        stats: JSON.parse(JSON.stringify(this.stats)),
+        hp: Math.max(1, Math.round(this.player.hp)),
+        ward: Math.max(0, Math.floor(this.player.wardCharges || 0)),
+      };
+    } catch { this.waveSnapshot = null; }
+  }
+
   /** Write a checkpoint of the current run. Called at every wave start, in the
-   *  shop, on pause and every few seconds in play. A saved 'playing' run is
-   *  replayed from the start of its wave with the saved HP, gold, gear and score. */
+   *  shop, on pause and every few seconds in play. A saved 'playing' run replays
+   *  the current wave from its start, using the wave-start snapshot. Shop,
+   *  reward, level-clear and chest-result states keep their live values. */
   saveRun() {
     const st = this.state;
     if (this.tutorial) return false; // the tutorial is never saved
@@ -571,16 +592,19 @@ export class Game {
     // A chest taken on the field mid-wave is saved as plain play: continue replays the wave.
     const inFieldChest = st === 'chest' && this.chestContext === 'field';
     const state = (st === 'paused' || st === 'clearing' || inFieldChest) ? 'playing' : st;
+    const snap = state === 'playing' && this.waveSnapshot ? this.waveSnapshot : null;
     const save = {
       v: 1, savedAt: Date.now(), state,
       wave: this.wave, level: this.level, stage: this.stage,
-      hp: Math.max(1, Math.round(this.player.hp)), ward: this.player.wardCharges || 0,
+      hp: snap ? snap.hp : Math.max(1, Math.round(this.player.hp)),
+      ward: snap ? snap.ward : (this.player.wardCharges || 0),
       bonus: {
         gold: this.lastShopBonus || 0, interest: this.lastInterest || 0,
         speed: this.lastSpeedBonus || 0, par: this.lastLevelPar || 0, levelTime: this.lastLevelTime || 0,
       },
       obstacles: this.obstacles,
-      run: this.run, stats: this.stats,
+      run: snap ? snap.run : this.run,
+      stats: snap ? snap.stats : this.stats,
     };
     if (state === 'shop') save.shop = { offers: this.shopOffers, rerolls: this.shopRerolls || 0, rolls: this.shopRolls || 0, free: this.shopFreeRerolls || 0, msg: this.shopMsg || '' };
     if (state === 'reward') save.reward = { choices: this.rewardChoices, msg: this.rewardMsg || '' };
@@ -648,7 +672,7 @@ export class Game {
         this.chestQueue = Array.isArray(s.chest.queue) ? s.chest.queue : [];
         this.chestMsg = s.chest.msg || '';
       } else {
-        // Playing: replay the saved wave from its start with the saved HP and gear.
+        // Playing: replay the saved wave from its start with the wave-start snapshot.
         this.state = 'playing';
         this.startWave(this.wave, { newLevel: false });
         if (Array.isArray(s.obstacles)) {
@@ -786,8 +810,9 @@ export class Game {
     this.spawnTimer = 0.6;
     this.spawnInterval = Math.max(0.3, 0.84 - n * 0.028);
     this.waveTimer = 0;
-    this.waveStartT = 2.8;
-    // Bosses enter a moment after the wave banner, so they are never hidden by it.
+    this.waveStartT = WAVE_INTRO_TIME;
+    // Bosses enter after the wave banner, so they are never hidden by it.
+    this.snapshotWaveStart();
     this.saveRun(); // checkpoint at every wave start
   }
 
@@ -823,7 +848,7 @@ export class Game {
     return Math.max(0.1, 0.5 * w + 0.35 * (li - 2));
   }
 
-  /** Roll how many new pillars rise this wave: Poisson draw around pillarMean, 0..8. */
+  /** Roll how many new pillars rise this wave: Poisson draw around pillarMean, 0..3. */
   pillarSpawnCount() {
     const mu = this.pillarMean();
     if (mu <= 0) return 0;
@@ -831,17 +856,20 @@ export class Game {
     let k = 0;
     let p = 1;
     do { k++; p *= Math.random(); } while (p > limit && k < 60);
-    return clamp(k - 1, 0, 8);
+    return clamp(k - 1, 0, 3);
   }
 
   /** Add up to `count` NEW pillars to the field. Pillars already standing stay. */
   spawnPillars(count) {
     const p = this.player;
     const lvl = this.waveToLevel(this.wave);
+    // Boss waves keep the battlefield open: no new pillars rise on a boss wave.
+    if (this.waveDef && this.waveDef.bossWave) return 0;
+    count = Math.min(count || 0, 3); // at most 3 new pillars rise in one wave
     // Pillar HP grows gently: a few solid swings late, not a huge HP tax.
     // 153 HP at wave 1, about 900 HP at wave 52.
     const maxHp = Math.round((140 + 10 * this.wave) * (1 + 0.02 * lvl));
-    const MAX_FIELD = 16; // safety cap on pillars standing at once
+    const MAX_FIELD = 12; // safety cap on pillars standing at once
     let added = 0;
     let tries = 0;
     while (added < count && this.obstacles.length < MAX_FIELD && tries < 600) {
@@ -852,6 +880,8 @@ export class Game {
       if (distXY(x, y, p.x, p.y) < 150) continue;
       if (this.obstacles.some((o) => distXY(x, y, o.x, o.y) < 150)) continue;
       if (this.chests && this.chests.some((ch) => distXY(x, y, ch.x, ch.y) < 95)) continue;
+      if (this.enemies && this.enemies.some((e) => !e.dead && distXY(x, y, e.x, e.y) < e.radius + r + 84)) continue;
+      if (this.boss && !this.boss.dead && distXY(x, y, this.boss.x, this.boss.y) < this.boss.radius + r + 140) continue;
       const o = { x, y, r, seed: rand(0, 100), phase: this.obstacles.length * 1.7, hp: maxHp, maxHp, flash: 0, hurtT: 0, dead: false };
       this.obstacles.push(o);
       this.addRing(x, y, 64, '#aeb9dd', 0.35);
@@ -921,12 +951,16 @@ export class Game {
     const over = this.isEndless() ? Math.max(0, (this.level || 1) - STORY_LEVELS) : 0;
     const sc = enemyScale(this.wave, isBoss, over);
     const hpScale = sc.hpScale, dmgScale = sc.dmgScale, speedMul = sc.speedMul, armor = sc.armor;
-    const hp = Math.max(1, Math.round(def.hp * hpScale));
+    // Regular foes use the wave curve; bosses use their designed total HP at this level.
+    const hp = isBoss
+      ? Math.max(1, Math.round(bossHpTargetForLevel(this.level) * (def.hpMul || 1)))
+      : Math.max(1, Math.round(def.hp * hpScale));
     const spawnMax = isBoss ? 1.0 : (opts.summoned ? 0.55 : 0.72);
     const etype = def.sprite || type;
     const e = {
       id: ++this.seq, type: etype, def, x, y, radius: def.radius, hp, maxHp: hp, damage: def.damage * dmgScale, dmgScale,
-      spawnT: spawnMax, spawnMax, state: 'spawn', stateT: 0, t: 0, cd: rand(0.35, 0.9), hitCd: 0, handleCd: 0,
+      spawnT: spawnMax, spawnMax, state: 'spawn', stateT: 0, t: 0, cd: rand(0.35, 0.9), handleCd: 0,
+      hitMainT: 0, hitMain2T: 0, hitOffT: 0, hitOff2T: 0, shellCd: 0,
       flash: 0, aim: 0, attackKind: null, windupTime: 0, recoverTime: 0,
       anim: rand(0, 10), bob: rand(0, TAU), strafe: Math.random() < 0.5 ? -1 : 1,
       kx: 0, ky: 0, vx: 0, vy: 0, slashT: 0, enraged: false, solid: !!def.solid, boss: isBoss, dead: false,
@@ -934,10 +968,11 @@ export class Game {
       chargeCd: def.chargeCooldown ? rand(1.6, 2.8) : 0, chargeX: 0, chargeY: 0, chargeHit: false,
       chargeSpeed: def.chargeSpeed || 0, chargeTime: def.chargeTime || 0, chargeDamage: (def.chargeDamage || 0) * dmgScale,
       throwCd: def.throwCooldown ? rand(1.8, 2.8) : 0, throwCount: (def.throwBase || 1), throwSpread: def.throwSpread || 0.26,
+      novaCd: def.novaCooldown ? rand(1.2, 2.2) : 0,
       ringCd: def.ringCooldown ? 1.8 : 0, tpCd: def.teleportCooldown ? 4.5 : 0, summonCd: def.summon ? rand(2.2, 3.2) : (def.summonCooldown ? 5.5 : 0), spawnGreen: false,
       ringOffset: rand(0, TAU), summoned: !!opts.summoned, castGlow: 0, stun: 0, speed: def.speed, speedMul, armor,
       shieldSide: 0, shieldTurn: 0, shieldPulse: 0,
-      armorBroken: false, armorStage: 0, armorFlash: 0, armorHp: 0, armorMax: 0, slowT: 0, slowMult: 0.75,
+      armorBroken: false, armorStage: 0, armorFlash: 0, armorHp: 0, armorMax: 0, slowT: 0, slowMult: 1,
       burnT: 0, burnDps: 0, burnTick: 0, hiltCd: 0, reinforced: false,
     };
     // Reinforced variant: only light foes that can normally be interrupted, and
@@ -1093,6 +1128,7 @@ export class Game {
     });
     if (this.weapon.justReversed) {
       this.weapon.justReversed = false;
+      if (this.tutorial) this.tutorial.reversalSeen = true;
       this.addText(p.x, p.y - 50, 'REVERSAL!', '#ffd166', { size: 19, life: 0.65, outline: '#3a2600', pop: true });
       this.addBurst(p.x, p.y, 7, { color: '#ffd166', speed: 170, size: 3.2, life: 0.28, glow: true });
       this.audio.swing();
@@ -1206,7 +1242,7 @@ export class Game {
         if (e.dead || e.state === 'spawn') continue;
         if (e.solid && !e.armorBroken) continue;
         if (distXY(mn.x, mn.y, e.x, e.y) > mn.r + e.radius * 0.9) continue;
-        if (e.hitCd > 0.2) continue; // the big weapon just hit it: no double hit
+        if (Math.max(e.hitMainT || 0, e.hitMain2T || 0, e.hitOffT || 0, e.hitOff2T || 0) > 0.2) continue; // the big weapon just hit it: no double hit
         const dmg = this.weaponDamage(mn.dmgPct / 100);
         const nx = e.x - p.x, ny = e.y - p.y, nl = Math.hypot(nx, ny) || 1;
         this.damageEnemy(e, dmg, mn.x, mn.y, nx / nl, ny / nl, 90, { quietAudio: true });
@@ -1359,8 +1395,12 @@ export class Game {
   updateWave(dt) {
     if (this.tutorial) { this.updateTutorial(dt); return; }
     this.waveTimer += dt;
-    if (this.waveStartT > 0) this.waveStartT = Math.max(0, this.waveStartT - dt);
-    if (this.pendingBoss && this.waveTimer >= 0.65) {
+    if (this.waveStartT > 0) {
+      // No foe or boss can enter while the wave banner is up.
+      this.waveStartT = Math.max(0, this.waveStartT - dt);
+      return;
+    }
+    if (this.pendingBoss) {
       const bossDef = this.pendingBoss;
       this.pendingBoss = null;
       const boss = this.spawnEnemy('boss', { boss: true, def: bossDef });
@@ -1614,6 +1654,38 @@ export class Game {
     return clamp((W.critChance || 0.05) + (s.critChance || 0) + this.luckCrit(), 0, 0.85);
   }
 
+  /** True when this piece is owned and cannot improve any more (max level or fixed mods). */
+  gearIsMaxed(id) {
+    const owned = (this.run.armor || []).includes(id) || (this.run.items || []).includes(id);
+    if (!owned) return false;
+    return gearIsFixed(GEAR_BY_ID[id]) || (this.gearInfo(id).lvl || 1) >= GEAR_MAX_LEVEL;
+  }
+
+  /** Chest card for a piece of gear. An owned piece below max level becomes an
+   *  upgrade card at the better of its old and new rarity, and the text shows
+   *  the real result. */
+  chestGearOffer(kind, def, rolledRarity) {
+    const list = kind === 'armor' ? (this.run.armor || []) : (this.run.items || []);
+    if (list.includes(def.id)) {
+      if (gearIsFixed(def)) return null;
+      const gi = this.gearInfo(def.id);
+      const nextLvl = Math.min(GEAR_MAX_LEVEL, (gi.lvl || 1) + 1);
+      const nextR = betterRarity(gi.r || 'common', rolledRarity);
+      const rr = RARITY_BY_ID[nextR] || RARITY_BY_ID.common;
+      return {
+        kind, id: def.id, ...(kind === 'armor' ? { slot: def.slot } : {}), upgrade: true, rarity: nextR, eff: rr.eff,
+        name: def.name, icon: def.icon, level: nextLvl, cost: 0,
+        desc: `Upgrade to ${rr.name} Lv ${nextLvl}: ${gearDesc(def, nextR, nextLvl)}`,
+      };
+    }
+    // Fixed-mod gear never improves with rarity, so it always comes at Common.
+    const rarity = gearIsFixed(def) ? 'common' : rolledRarity;
+    return {
+      kind, id: def.id, ...(kind === 'armor' ? { slot: def.slot } : {}), rarity, eff: RARITY_BY_ID[rarity].eff,
+      name: def.name, icon: def.icon, desc: gearDesc(def, rarity, 1), cost: 0,
+    };
+  }
+
   /** Roll the reward inside a chest. All numbers in the description are already
    *  worked out for the rolled rarity (no "x2.1" tags). */
   rollChest() {
@@ -1638,27 +1710,35 @@ export class Game {
       const eff = RARITY_BY_ID[rarity].eff;
       return { kind: 'perk', id: p.id, rarity, eff, name: p.name, icon: p.icon, desc: scaledDesc(p.desc, eff), cost: 0 };
     }
+    // Never offer gear that is already at max level. If a shelf is empty, the
+    // roll falls through to the next kind so a chest is never wasted.
     if (roll < 0.52) {
-      const armorRoll = ARMOR.filter((x) => !x.mythic);
-      const a = armorRoll[Math.floor(rng() * armorRoll.length)];
-      const rarity = rarityFor(a);
-      return { kind: 'armor', id: a.id, slot: a.slot, rarity, eff: RARITY_BY_ID[rarity].eff, name: a.name, icon: a.icon, desc: gearDesc(a, rarity, 1), cost: 0 };
+      const armorRoll = ARMOR.filter((x) => !x.mythic && !this.gearIsMaxed(x.id));
+      if (armorRoll.length) {
+        const a = armorRoll[Math.floor(rng() * armorRoll.length)];
+        return this.chestGearOffer('armor', a, rarityFor(a));
+      }
     }
     if (roll < 0.74) {
-      const itemRoll = ITEMS.filter((x) => !x.mythic);
-      const a = itemRoll[Math.floor(rng() * itemRoll.length)];
-      const rarity = rarityFor(a);
-      return { kind: 'item', id: a.id, rarity, eff: RARITY_BY_ID[rarity].eff, name: a.name, icon: a.icon, desc: gearDesc(a, rarity, 1), cost: 0 };
+      const itemRoll = ITEMS.filter((x) => !x.mythic && !this.gearIsMaxed(x.id));
+      if (itemRoll.length) {
+        const a = itemRoll[Math.floor(rng() * itemRoll.length)];
+        return this.chestGearOffer('item', a, rarityFor(a));
+      }
     }
     if (roll < 0.88) {
       const sp = SPELLS[Math.floor(rng() * SPELLS.length)];
       const lvl = this.run.spells[sp.id] || 0;
       return { kind: 'spell', id: sp.id, rarity: 'common', eff: 1, name: sp.name, icon: sp.icon, desc: spellCardDesc(sp.id, lvl), cost: 0 };
     }
-    if (wlvl < WEAPON_MAX_LEVEL && rng() < 0.5) {
-      const W = WEAPONS[this.run.weapon];
-      const nextBase = weaponBaseFor(W, this.run.weaponRarity || 'common', wlvl + 1);
-      return { kind: 'weapon', id: W.id, upgrade: true, rarity: 'common', eff: 1, name: W.name, icon: W.icon, desc: `+${fmtNum(WEAPON_LEVEL_STEP * 100)}% base damage. Base damage becomes ${fmtNum(nextBase)}.`, cost: 0 };
+    const forgeHand = this.forgeTarget();
+    if (forgeHand && rng() < 0.5) {
+      const off = forgeHand === 'off';
+      const W = WEAPONS[off ? this.run.weapon2 : this.run.weapon];
+      const curLvl = off ? (this.run.weapon2Level || 1) : wlvl;
+      const curR = off ? (this.run.weapon2Rarity || 'common') : (this.run.weaponRarity || 'common');
+      const nextBase = weaponBaseFor(W, curR, curLvl + 1);
+      return { kind: 'weapon', id: W.id, upgrade: true, hand: forgeHand, rarity: 'common', eff: 1, name: W.name, icon: W.icon, desc: `${off ? 'Off-hand' : 'Main'} weapon +${fmtNum(WEAPON_LEVEL_STEP * 100)}% base damage. Base damage becomes ${fmtNum(nextBase)}.`, cost: 0 };
     }
     const chestOff = this.hasTwinWield() ? this.run.weapon2 : null;
     const others = wPool.filter((id) => id !== this.run.weapon && id !== chestOff);
@@ -1702,7 +1782,7 @@ export class Game {
 
   /** Take the chest reward. For an item while item slots are full, pass
    *  replaceIndex (0..slots-1) to pick the item to drop. */
-  acceptChest(replaceIndex = -1) {
+  acceptChest(replaceIndex = -1, hand = 'main') {
     if (this.state !== 'chest' || !this.chestOffer) return false;
     const o = this.chestOffer;
     const eff = o.eff || 1;
@@ -1712,15 +1792,27 @@ export class Game {
       msg = `Chest: ${o.name} perk gained (owned ×${this.run.perks[o.id]}).`;
     } else if (o.kind === 'armor' || o.kind === 'item') {
       const r = this.equipGear(o.kind, o.id, o.kind === 'item' ? replaceIndex : -1, o.rarity);
-      if (r && r.upgraded) msg = `Chest: ${o.name} upgraded to Lv ${r.lvl}!`;
-      else if (r && r.replaced) msg = `Chest: ${o.name} equipped (dropped ${r.replaced}).`;
+      if (r && r.maxed) {
+        // Defensive fallback: a stale offer for a maxed piece turns into gold.
+        const gold = this.chestSkipGold(o);
+        this.run.coins += gold;
+        this.run.score += gold * 2;
+        msg = `Chest: ${o.name} is already Lv ${r.lvl} (max). Converted to ${gold} gold.`;
+      } else if (r && r.upgraded) {
+        const rarName = (RARITY_BY_ID[r.rarity] || RARITY_BY_ID.common).name;
+        msg = `Chest: ${o.name} upgraded to ${rarName} Lv ${r.lvl}!`;
+      } else if (r && r.replaced) msg = `Chest: ${o.name} equipped (dropped ${r.replaced}).`;
       else msg = `Chest: ${o.name} equipped.`;
     } else if (o.kind === 'spell') {
       const add = eff >= 2 ? 2 : 1;
       this.run.spells[o.id] = (this.run.spells[o.id] || 0) + add;
       msg = `Chest: ${o.name} learned (Lv ${this.run.spells[o.id]}).`;
     } else if (o.kind === 'weapon') {
-      if (o.upgrade) { this.upgradeWeapon(); msg = `Chest: ${o.name} forged to Lv ${this.run.weaponLevel}.`; }
+      if (o.upgrade) {
+        const h = o.hand || 'main';
+        this.upgradeWeapon(h);
+        msg = `Chest: ${o.name} forged: ${h === 'off' ? 'off-hand' : 'main'} Lv ${h === 'off' ? this.run.weapon2Level : this.run.weaponLevel}.`;
+      } else if (hand === 'off' && this.hasTwinWield() && this.run.weapon2) { this.equipOffhand(o.id, o.rarity, 1); msg = `Chest: ${o.name} equipped in your off hand!`; }
       else if (this.hasTwinWield() && !this.run.weapon2) { this.equipOffhand(o.id, o.rarity, 1); msg = `Chest: ${o.name} equipped in your off hand!`; }
       else { this.equipWeapon(o.id, o.rarity); msg = `Chest: ${o.name} equipped!`; }
     }
@@ -1837,14 +1929,21 @@ export class Game {
     if (e.dead) return;
     e.anim += dt;
     e.flash = Math.max(0, e.flash - dt);
-    e.hitCd = Math.max(0, e.hitCd - dt);
+    e.hitMainT = Math.max(0, (e.hitMainT || 0) - dt);
+    e.hitMain2T = Math.max(0, (e.hitMain2T || 0) - dt);
+    e.hitOffT = Math.max(0, (e.hitOffT || 0) - dt);
+    e.hitOff2T = Math.max(0, (e.hitOff2T || 0) - dt);
+    e.shellCd = Math.max(0, (e.shellCd || 0) - dt);
     e.hiltCd = Math.max(0, (e.hiltCd || 0) - dt);
     e.handleCd = Math.max(0, e.handleCd - dt);
     e.shieldTurn = Math.max(0, e.shieldTurn - dt);
     e.shieldPulse = Math.max(0, e.shieldPulse - dt);
     e.armorFlash = Math.max(0, e.armorFlash - dt);
     e.slashT = Math.max(0, e.slashT - dt);
-    if (e.slowT > 0) e.slowT = Math.max(0, e.slowT - dt);
+    if (e.slowT > 0) {
+      e.slowT = Math.max(0, e.slowT - dt);
+      if (e.slowT <= 0) e.slowMult = 1; // chill ends: restore full speed
+    }
     // Burn (fire element): damage over time, two ticks per second.
     if (e.burnT > 0 && !e.dead) {
       e.burnT = Math.max(0, e.burnT - dt);
@@ -1858,7 +1957,7 @@ export class Game {
       }
     }
     // Speed is recomputed so slows (Frost Halo, chill), enrage and scaling all apply.
-    e.speed = e.def.speed * (e.speedMul || 1) * (e.enraged ? 1.16 : 1) * (e.slowT > 0 ? (e.slowMult ?? 0.75) : 1);
+    e.speed = e.def.speed * (e.speedMul || 1) * (e.enraged ? 1.16 : 1) * (e.slowT > 0 ? (e.slowMult ?? 1) : 1);
 
     if (e.state === 'spawn') {
       e.spawnT -= dt;
@@ -1954,6 +2053,7 @@ export class Game {
       }
       case 'archer': {
         this.updateRangedKeep(e, dx, dy, d, dt, def.minRange, def.maxRange, 1);
+        if (!this.hasLineOfSight(e.x, e.y, p.x, p.y, 6)) { this.strafeForLos(e, dx, dy, d, dt); break; }
         if (e.cd <= 0 && d <= def.maxRange * 1.18 && d > 64) {
           this.startWindup(e, 'shoot', def.windup, ang);
         }
@@ -1970,6 +2070,8 @@ export class Game {
             e.summonCd = 1.2;
           }
         }
+        // Projectiles cannot pass through pillars: step sideways to find a clear shot.
+        if (!this.hasLineOfSight(e.x, e.y, p.x, p.y, 6)) { this.strafeForLos(e, dx, dy, d, dt); break; }
         if (e.cd <= 0 && d <= def.maxRange * 1.2 && d > 56) {
           this.startWindup(e, 'cast', def.windup, ang);
         }
@@ -1999,11 +2101,21 @@ export class Game {
       }
       case 'warchief': {
         e.chargeCd -= dt;
+        // Enraged phase move for Brakka (World 3) and Thrag (World 5):
+        // a close-range shock nova punishes hugging after the enrage.
+        e.novaCd -= dt;
+        if (e.enraged && def.novaRadius && e.novaCd <= 0 && d <= def.novaRadius - 10) {
+          e.novaCd = (def.novaCooldown || 3.5) / 1.25;
+          this.startWindup(e, 'nova', (def.novaWindup || 0.6) / 1.12, ang);
+          return;
+        }
         if (e.cd <= 0 && d <= def.range + 8) {
           this.startWindup(e, 'melee', def.windup / (e.enraged ? 1.18 : 1), ang);
           return;
         }
-        if (e.chargeCd <= 0 && d > 155 && d < def.chargeRange) {
+        // Close the old safe band between the cleaver (104 px) and charge (155 px):
+        // beyond melee reach, charge as soon as the lane is open.
+        if (e.chargeCd <= 0 && d > def.range * 0.82 && d < def.chargeRange) {
           e.chargeX = Math.cos(ang);
           e.chargeY = Math.sin(ang);
           e.chargeCd = def.chargeCooldown / (e.enraged ? 1.25 : 1);
@@ -2015,23 +2127,26 @@ export class Game {
       }
       case 'ogre': {
         e.throwCd -= dt;
-        if (e.throwCd <= 0 && d > 172) {
+        // Close the old safe band between slam (114 px) and throw (172 px):
+        // slam when it is ready inside reach, otherwise throw from any range beyond point-blank.
+        if (e.cd <= 0 && d <= def.range + 10) {
+          this.startWindup(e, 'slam', def.windup / (e.enraged ? 1.15 : 1), ang);
+          return;
+        }
+        if (e.throwCd <= 0 && d > def.range * 0.6) {
           e.throwCount = (def.throwBase || 1) + (e.enraged ? 2 : 0);
           e.throwCd = def.throwCooldown / (e.enraged ? 1.25 : 1);
           this.startWindup(e, 'throw', def.throwWindup / (e.enraged ? 1.15 : 1), ang);
           return;
         }
-        if (e.cd <= 0 && d <= def.range + 10) {
-          this.startWindup(e, 'slam', def.windup / (e.enraged ? 1.15 : 1), ang);
-          return;
-        }
-        if (d > def.range * 0.74) this.steer(e, p.x, p.y, e.speed, dt, def.range * 0.72);
+        if (d > def.range * 0.74) this.steer(e, p.x, p.y, e.speed, dt, def.range * 0.78);
         break;
       }
       case 'lich': {
         e.ringCd -= dt;
         e.tpCd -= dt;
         e.summonCd -= dt;
+        e.novaCd -= dt;
         if (e.tpCd <= 0) {
           this.lichTeleport(e);
           e.tpCd = def.teleportCooldown / (e.enraged ? 1.3 : 1);
@@ -2047,6 +2162,12 @@ export class Game {
           }
         }
         this.updateRangedKeep(e, dx, dy, d, dt, 235, 325, 1);
+        // Point-blank pulse: hero hugging the Lich gets punished instead of a safe spot.
+        if (e.novaCd <= 0 && d <= (def.novaRadius || 135) - 15) {
+          e.novaCd = def.novaCooldown / (e.enraged ? 1.3 : 1);
+          this.startWindup(e, 'nova', def.novaWindup / (e.enraged ? 1.15 : 1), ang);
+          return;
+        }
         if (e.ringCd <= 0 && d > 95) {
           e.ringCd = def.ringCooldown / (e.enraged ? 1.3 : 1);
           this.startWindup(e, 'ring', def.windup / (e.enraged ? 1.25 : 1), ang);
@@ -2092,6 +2213,25 @@ export class Game {
     e.vy = vy;
   }
 
+  /** True when the straight line from (x1,y1) to (x2,y2) clears every standing pillar. */
+  hasLineOfSight(x1, y1, x2, y2, pad = 0) {
+    for (const o of this.obstacles || []) {
+      if (o.dead) continue;
+      const rr = o.r + pad;
+      if (segDistSq(x1, y1, x2, y2, o.x, o.y) < rr * rr) return false;
+    }
+    return true;
+  }
+
+  /** Ranged foe with a pillar in the way: slide sideways until a shot opens up. */
+  strafeForLos(e, dx, dy, d, dt) {
+    if (Math.random() < 0.01) e.strafe *= -1;
+    const nx = dx / d, ny = dy / d;
+    const s = e.strafe;
+    this.moveEnemy(e, -ny * s * e.speed * 0.85 + nx * e.speed * 0.28, nx * s * e.speed * 0.85 + ny * e.speed * 0.28, dt);
+    if (e.x < FIELD.x + 72 || e.x > FIELD.x2 - 72 || e.y < FIELD.y + 66 || e.y > FIELD.y2 - 66) e.strafe *= -1;
+  }
+
   updateRangedKeep(e, dx, dy, d, dt, minR, maxR, scale) {
     const nx = dx / d;
     const ny = dy / d;
@@ -2125,7 +2265,7 @@ export class Game {
     e.windupTime = Math.max(0.2, time);
     e.t = 0;
     e.aim = aim;
-    const angry = e.boss || kind === 'charge' || kind === 'ring' || kind === 'throw';
+    const angry = e.boss || kind === 'charge' || kind === 'ring' || kind === 'throw' || kind === 'nova';
     this.audio.telegraph(angry && e.boss);
   }
 
@@ -2203,6 +2343,25 @@ export class Game {
       e.state = 'recover'; e.t = 0; e.recoverTime = 0.42; e.cd = Math.max(e.cd, 0.6);
     } else if (kind === 'ring') {
       this.fireRing(e);
+      e.state = 'recover'; e.t = 0; e.recoverTime = def.recover; e.cd = Math.max(e.cd, 0.5);
+    } else if (kind === 'nova') {
+      // Close-range spell pulse: a radial burst centred on the caster.
+      const reach = def.novaRadius || 135;
+      const finalBoss = !!(e.boss && def.finalBoss);
+      const novaCol = finalBoss ? '#ffd166' : '#5ef2ff';
+      const d = distXY(p.x, p.y, e.x, e.y);
+      e.slashT = 0.24;
+      e.castGlow = 0.36;
+      this.addRing(e.x, e.y, reach, novaCol, 0.4, true);
+      this.addRing(e.x, e.y, reach * 0.62, finalBoss ? '#ff8a4d' : '#b388ff', 0.34);
+      this.addBurst(e.x, e.y, 22, { color: novaCol, speed: 330, size: 4, life: 0.45, glow: true });
+      this.shake = Math.max(this.shake, e.boss ? 9 : 5);
+      this.audio.cast();
+      if (d <= reach + p.radius * 0.4) {
+        this.damagePlayer(e.damage * 1.15, e.x, e.y, 'melee');
+      }
+      // Final boss phase move: Xarn's enraged nova also releases a fire ring.
+      if (e.enraged && def.phaseRingOnNova && def.ringCount && def.projectile) this.fireRing(e);
       e.state = 'recover'; e.t = 0; e.recoverTime = def.recover; e.cd = Math.max(e.cd, 0.5);
     } else if (kind === 'summon') {
       this.necroSummon(e);
@@ -2495,7 +2654,7 @@ export class Game {
       }
     }
     for (const e of this.enemies) {
-      if (e.dead || !e.solid || e.state === 'spawn' || e.hitCd > 0) continue;
+      if (e.dead || !e.solid || e.state === 'spawn' || (e.shellCd || 0) > 0) continue;
       // A broken shell or ward is open: normal weapon hits handle it now.
       if (e.armorBroken) continue;
       const rr = hr + e.radius;
@@ -2543,14 +2702,14 @@ export class Game {
         else crit = Math.random() < clamp(this.critChanceFor(w.def) + ((p && p.temp && p.temp.crit) || 0), 0, 0.85);
         if (crit) dmg *= (w.def.critMult || 1.75) + (stats.critMult || 0);
       }
-      target.hitCd = shellHit ? 0.45 : 0.6;
+      target.shellCd = shellHit ? 0.45 : 0.6;
       if (shellHit) {
         // Super armor takes the whole hit: the foe behind it loses no HP yet.
         if (armoredShell) {
           // Stone shell: the hit's damage drains the armor pool. Crits and weapon
           // bonuses count, so a strong hero breaks the shell in fewer swings.
           target.armorHp = Math.max(0, (target.armorHp ?? 0) - dmg);
-          if (target.armorHp <= 0) { target.armorBroken = true; target.armorFlash = 0.5; }
+          if (target.armorHp <= 0) { target.armorBroken = true; target.armorFlash = 0.5; target.solid = false; }
           else { target.armorStage = 1; target.armorFlash = 0.3; }
           const mergedShell = this.mergeDamageText(`e${target.id}`, dmg, crit);
           if (!mergedShell) {
@@ -2578,13 +2737,13 @@ export class Game {
     if (killedShell) {
       // Lethal blow: no rebound hint needed.
     } else if (wardShell && opened) {
-      this.setNotice(`WARD BROKEN! ${what}'s rune ward broke and stopped your spin — flip spin ${spinArrow(w.clankDir)} NOW!`, 2.1, 'wipe');
+      this.setNotice(`WARD BROKEN! ${what}'s rune ward broke and stopped your spin — switch spin ${spinArrow(w.clankDir)} NOW!`, 2.1, 'wipe');
     } else if (cracking) {
       this.setNotice(`CRACK! ${what}'s shell is cracking — keep hitting it to break it open!`, 1.9, 'crack');
     } else if (opened) {
       this.setNotice(`SHELL BROKEN! ${what} is open — smash it now!`, 1.9, 'crack');
     } else {
-      this.setNotice(`CLANG! ${what} bounced your weapon — flip spin ${spinArrow(w.clankDir)} NOW to keep momentum!`, 2.0, 'wipe');
+      this.setNotice(`CLANG! ${what} bounced your weapon — switch spin ${spinArrow(w.clankDir)} NOW to keep momentum!`, 2.0, 'wipe');
     }
     this.shake = Math.max(this.shake, pillar ? 9 : (shellHit ? 9 : 13));
     this.addBurst(hx, hy, shellHit ? 20 : 15, { color: pillar ? '#c9d4f5' : (enemy ? '#ffb347' : '#ffd166'), speed: 330, size: 4.6, life: 0.42, spark: true, glow: true });
@@ -2592,7 +2751,7 @@ export class Game {
     this.addRing(hx, hy, shellHit ? 56 : 44, '#ffd166', shellHit ? 0.34 : 0.28);
     if (wardShell && opened && !killedShell) {
       this.addText(hx, hy - 58, 'WARD BROKEN!', '#8ff5ff', { size: 25, life: 1.0, pop: true });
-      this.addText(hx, hy - 82, `${spinArrow(w.clankDir)} FLIP SPIN!`, '#8ff5ff', { size: 17, life: 1.05, outline: '#06283a', pop: true });
+      this.addText(hx, hy - 82, `${spinArrow(w.clankDir)} SWITCH SPIN!`, '#8ff5ff', { size: 17, life: 1.05, outline: '#06283a', pop: true });
       if (wasSpin > 0.28) this.addText(hx, hy - 106, 'MOMENTUM WIPED', '#ff7a8a', { size: 15, life: 0.95 });
     } else if (opened && !killedShell) {
       this.addText(hx, hy - 58, 'SHELL OPEN!', '#ffd166', { size: 26, life: 1.0, pop: true });
@@ -2602,7 +2761,7 @@ export class Game {
       this.addText(hx, hy - 82, 'KEEP HITTING TO BREAK', '#8ff5ff', { size: 15, life: 1.05, outline: '#06283a' });
     } else if (!killedShell) {
       this.addText(hx, hy - 58, 'CLANG!', '#ffe066', { size: 25, life: 0.85 });
-      this.addText(hx, hy - 82, `${spinArrow(w.clankDir)} FLIP SPIN!`, '#8ff5ff', { size: 17, life: 1.05, outline: '#06283a', pop: true });
+      this.addText(hx, hy - 82, `${spinArrow(w.clankDir)} SWITCH SPIN!`, '#8ff5ff', { size: 17, life: 1.05, outline: '#06283a', pop: true });
       if (wasSpin > 0.28) this.addText(hx, hy - 106, 'MOMENTUM WIPED', '#ff7a8a', { size: 15, life: 0.95 });
     }
     this.audio.clang();
@@ -2781,55 +2940,61 @@ export class Game {
     let dirY = w.headVel.y;
     const sp = Math.hypot(dirX, dirY);
     if (sp > 25) { dirX /= sp; dirY /= sp; } else { dirX = 0; dirY = 0; }
+    const off = !!this.offhand && w === this.offhand;
     let hitAny = false;
     for (const e of this.enemies.slice()) {
-      if (e.dead || e.state === 'spawn' || e.hitCd > 0) continue;
+      if (e.dead || e.state === 'spawn') continue;
       // Solid enemies stay off-limits until their super armor breaks.
       if (e.solid && !e.armorBroken) continue;
       const rr = hr + e.radius * 0.88;
-      let h = null;
-      for (const hh of heads) {
-        if (segDistSq(hh.px, hh.py, hh.x, hh.y, e.x, e.y) <= rr * rr) { h = hh; break; }
-      }
-      if (!h) continue;
-      e.hitCd = W.hitCooldown * (1 - clamp(stats.hitCdCut || 0, 0, 0.6));
-      const rx = e.x - p.x;
-      const ry = e.y - p.y;
-      const rl = Math.hypot(rx, ry) || 1;
-      // Knockback follows the head that connected (each head has its own speed).
-      const hs = h.second ? w.head2Speed : w.headSpeed;
-      const hvx = h.second ? w.head2Vel.x : w.headVel.x;
-      const hvy = h.second ? w.head2Vel.y : w.headVel.y;
-      let kx, ky;
-      if (hs > 25) {
-        kx = (hvx / hs) * 0.64 + (rx / rl) * 0.36;
-        ky = (hvy / hs) * 0.64 + (ry / rl) * 0.36;
-        const kl = Math.hypot(kx, ky) || 1;
-        kx /= kl; ky /= kl;
-      } else {
-        kx = rx / rl; ky = ry / rl;
-      }
-      const force = W.knockback * (0.55 + 0.75 * w.spin + 0.25 * clamp(hs / maxTip, 0, 1)) * (stats.knockMult || 1);
-      if (e.shieldSide) {
-        if (h.dirSign === e.shieldSide) {
-          // The shield soaks most of a wrong-spin hit: only 12% gets through.
-          this.blockShieldHit(e, h.x, h.y, w);
-          this.dealWeaponHit(e, h, mult * 0.12, force * 0.2, kx, ky, false, true, w);
+      for (const h of heads) {
+        // Every head has its own repeat-hit cooldown. Blade edge points share
+        // one cooldown (h.blade), but the two Clacker heads and the two Twin
+        // Wield hands can each land a hit on the same foe.
+        const timer = h.second ? (off ? 'hitOff2T' : 'hitMain2T') : (off ? 'hitOffT' : 'hitMainT');
+        if ((e[timer] || 0) > 0) continue;
+        if (segDistSq(h.px, h.py, h.x, h.y, e.x, e.y) > rr * rr) continue;
+        e[timer] = W.hitCooldown * (1 - clamp(stats.hitCdCut || 0, 0, 0.6));
+        const rx = e.x - p.x;
+        const ry = e.y - p.y;
+        const rl = Math.hypot(rx, ry) || 1;
+        // Knockback follows the head that connected (each head has its own speed).
+        const hs = h.second ? w.head2Speed : w.headSpeed;
+        const hvx = h.second ? w.head2Vel.x : w.headVel.x;
+        const hvy = h.second ? w.head2Vel.y : w.headVel.y;
+        let kx, ky;
+        if (hs > 25) {
+          kx = (hvx / hs) * 0.64 + (rx / rl) * 0.36;
+          ky = (hvy / hs) * 0.64 + (ry / rl) * 0.36;
+          const kl = Math.hypot(kx, ky) || 1;
+          kx /= kl; ky /= kl;
+        } else {
+          kx = rx / rl; ky = ry / rl;
+        }
+        const force = W.knockback * (0.55 + 0.75 * w.spin + 0.25 * clamp(hs / maxTip, 0, 1)) * (stats.knockMult || 1);
+        if (e.shieldSide) {
+          if (h.dirSign === e.shieldSide) {
+            // The shield soaks most of a wrong-spin hit: only 12% gets through.
+            this.blockShieldHit(e, h.x, h.y, w);
+            this.dealWeaponHit(e, h, mult * 0.12, force * 0.2, kx, ky, false, true, w);
+            hitAny = true;
+            continue;
+          }
+          // Open flank: bonus damage, a little momentum back, then the shield turns.
+          e.shieldSide = -e.shieldSide;
+          e.shieldTurn = 0.35;
+          w.spin = Math.min(1, w.spin + 0.05);
+          this.addText(e.x, e.y - e.radius - 36, 'OPEN FLANK!', '#8ff5ff', { size: 19, life: 0.85, outline: '#08283a', pop: true });
+          this.setNotice(`OPEN FLANK! +35% damage. Shield turns — now spin ${spinArrow(-e.shieldSide)} at it.`, 1.7, 'open');
+          this.dealWeaponHit(e, h, mult, force * 1.15, kx, ky, true, false, w);
           hitAny = true;
           continue;
         }
-        // Open flank: bonus damage, a little momentum back, then the shield turns.
-        e.shieldSide = -e.shieldSide;
-        e.shieldTurn = 0.35;
-        w.spin = Math.min(1, w.spin + 0.05);
-        this.addText(e.x, e.y - e.radius - 36, 'OPEN FLANK!', '#8ff5ff', { size: 19, life: 0.85, outline: '#08283a', pop: true });
-        this.setNotice(`OPEN FLANK! +35% damage. Shield turns — now spin ${spinArrow(-e.shieldSide)} at it.`, 1.7, 'open');
-        this.dealWeaponHit(e, h, mult, force * 1.15, kx, ky, true, false, w);
+        this.dealWeaponHit(e, h, mult, force, kx, ky, false, false, w);
         hitAny = true;
-        continue;
+        if (e.dead) break;
+        if (h.blade) break; // the whole blade shares one repeat-hit cooldown
       }
-      this.dealWeaponHit(e, h, mult, force, kx, ky, false, false, w);
-      hitAny = true;
     }
     if (hitAny && hasDead(this.enemies)) this.pruneDead();
   }
@@ -2838,7 +3003,7 @@ export class Game {
    *  through; with a brittle hilt (Cracked Pact / Cursed Grip) touching a foe
    *  with the handle costs momentum and staggers the swing. */
   weaponHiltHits(w = this.weapon) {
-    if (this.state !== 'playing') return;
+    if (this.state !== 'playing' || w.stun > 0) return;
     const stats = this.stats, p = this.player;
     const hasDmg = (stats.hiltDamage || 0) > 0;
     const fragile = (stats.hiltFragile || 0) > 0;
@@ -2872,11 +3037,13 @@ export class Game {
         this.audio.hit(0.25, false);
       }
       if (hasDmg && !e.dead) {
-        const base = this.weaponDamage(1, 1, w);
-        const dmg = base * stats.hiltDamage * (0.35 + 0.65 * w.spin);
+        // "60% weapon damage" means 60% of a normal hit at this momentum.
+        const hitMult = w.damageMult(stats);
+        const hiltMult = hitMult * stats.hiltDamage;
+        const dmg = this.weaponDamage(hiltMult, 1, w);
         const dx = e.x - p.x, dy = e.y - p.y, dl = Math.hypot(dx, dy) || 1;
         this.damageEnemy(e, dmg, hit.x, hit.y, dx / dl, dy / dl, (w.def.knockback || 250) * 0.45 * (stats.knockMult || 1), {
-          weaponHit: true, mult: 0.6 + 0.4 * w.spin, tier: w.tier().id, silentHitStop: true,
+          weaponHit: true, mult: hiltMult, tier: w.tier().id, silentHitStop: true,
         });
         if (!e.dead) this.applyWeaponElements(e, dmg);
         if (!fragile) {
@@ -3018,9 +3185,8 @@ export class Game {
     this.run.score += 15;
     w.spin = Math.min(1, w.spin + 0.05 + (this.stats.parrySpin || 0));
     w.hitFlash = Math.max(w.hitFlash, 0.14);
-    // Gold is whole coins only: a parry pays gold only with the Duelist's Reflex perk (1 coin a stack).
-    if ((this.stats.parryGold || 0) > 0) this.run.coins += Math.round(this.stats.parryGold);
     // Duelist's Reflex perk: a parry grants a short damage boost (and a little swing speed).
+    // Parries never pay raw gold: all coin income uses the normal gold rules.
     if ((this.stats.parryBoost || 0) > 0) this.addBoost('parry', { dmg: this.stats.parryBoost, omega: 0.1 }, 3);
     const col = pr.kind === 'orb' ? (pr.color || '#b388ff') : pr.kind === 'boulder' ? '#ffd166' : '#e9f2ff';
     const n = pr.kind === 'boulder' ? 13 : 9;
@@ -3279,7 +3445,10 @@ export class Game {
         }
         this.updateShockwavePillars(p, R, dmg * 0.6);
         for (const pr of this.projectiles.slice()) {
-          if (!pr.dead && distXY(p.x, p.y, pr.x, pr.y) <= R) this.parryProjectile(pr, pr.x, pr.y, true);
+          if (pr.dead || distXY(p.x, p.y, pr.x, pr.y) > R) continue;
+          // Heavy void shots still need Void Breaker; the pulse cannot parry them for free.
+          if (pr.heavy && !(this.stats.breakHeavy > 0)) continue;
+          this.parryProjectile(pr, pr.x, pr.y, true);
         }
         if (any) this.audio.cast();
         this.spellCd.pulse = Math.max(4, 7 - 0.6 * (pulseL - 1));
@@ -3690,7 +3859,10 @@ export class Game {
         const nx = (e.x - x) / d;
         const ny = (e.y - y) / d;
         const dmg = (34 + this.wave * 4) * (e.boss ? 1.25 : 1);
-        e.hitCd = Math.max(e.hitCd, 0.35);
+        e.hitMainT = Math.max(e.hitMainT || 0, 0.35);
+        e.hitMain2T = Math.max(e.hitMain2T || 0, 0.35);
+        e.hitOffT = Math.max(e.hitOffT || 0, 0.35);
+        e.hitOff2T = Math.max(e.hitOff2T || 0, 0.35);
         this.damageEnemy(e, dmg, e.x, e.y, nx, ny, e.solid ? 0 : 480, { fromQuake: true, quietAudio: true });
       }
     }
@@ -3711,10 +3883,10 @@ export class Game {
     const s = this.stats, p = this.player;
     for (const [k, v] of Object.entries(mods)) {
       if (k === 'maxHp') {
-        // Removing a mod must undo exactly what adding it did (v may be negative,
-        // e.g. Glass Cannon -20): add on equip, subtract on unequip.
-        if (sign > 0) { s.maxHp += v; p.hp = Math.min(s.maxHp, p.hp + v); }
-        else { s.maxHp = Math.max(10, s.maxHp - v); p.hp = Math.min(p.hp, s.maxHp); }
+        // Passive max-HP gear changes only the cap. It never heals on equip and
+        // never deals damage on remove (v may be negative, e.g. Glass Cannon).
+        if (sign > 0) s.maxHp += v; else s.maxHp = Math.max(10, s.maxHp - v);
+        if (p) p.hp = Math.min(p.hp, s.maxHp);
       } else if (k === 'reversalKeep') {
         s.reversalKeep = clamp((s.reversalKeep ?? 0.8) + sign * v, 0, 0.98);
       } else {
@@ -3733,7 +3905,9 @@ export class Game {
     if (!s) return;
     s.maxHp = Math.max(10, Math.round(s.maxHp || 10));
     if (p) {
-      p.hp = clamp(Math.round(p.hp || 0), 0, s.maxHp);
+      // Shop and upgrade changes never leave a living hero at 0 HP.
+      const cur = Number.isFinite(p.hp) ? p.hp : s.maxHp;
+      p.hp = clamp(Math.round(cur), 1, s.maxHp);
       if (!Number.isFinite(p.healAcc)) p.healAcc = 0;
     }
   }
@@ -3769,11 +3943,14 @@ export class Game {
     const info = (this.run.gearInfo = this.run.gearInfo || {});
     if (list.includes(id)) {
       const gi = this.gearInfo(id);
-      if ((gi.lvl || 1) >= GEAR_MAX_LEVEL) return { def, replaced: null, upgraded: false, maxed: true, lvl: gi.lvl };
-      this.applyMods(gearModsFor(def, gi.r, gi.lvl), -1);
-      info[id] = { r: gi.r, lvl: (gi.lvl || 1) + 1 };
+      const curLvl = gi.lvl || 1;
+      const curR = gi.r || 'common';
+      if (gearIsFixed(def) || curLvl >= GEAR_MAX_LEVEL) return { def, replaced: null, upgraded: false, maxed: true, lvl: curLvl, rarity: curR };
+      const nextR = betterRarity(curR, RARITY_BY_ID[rarity] ? rarity : curR);
+      this.applyMods(gearModsFor(def, curR, curLvl), -1);
+      info[id] = { r: nextR, lvl: curLvl + 1 };
       this.applyMods(this.gearMods(id), 1);
-      return { def, replaced: null, upgraded: true, lvl: info[id].lvl };
+      return { def, replaced: null, upgraded: true, lvl: info[id].lvl, rarity: nextR, rarityUp: nextR !== curR };
     }
     let replaced = null;
     let idx = -1;
@@ -3848,27 +4025,42 @@ export class Game {
     }
   }
 
-  /** The same weapon again: forge it to the next level (+16% base damage, max 5). */
-  upgradeWeapon() {
-    if ((this.run.weaponLevel || 1) >= WEAPON_MAX_LEVEL) return false;
-    this.run.weaponLevel = (this.run.weaponLevel || 1) + 1;
+  /** Which hand should get the next forge? Lower level first, main on a tie;
+   *  a maxed main sends the forge to the off-hand. Null when both are maxed. */
+  forgeTarget() {
+    const wlvl = this.run.weaponLevel || 1;
+    const hasOff = this.hasTwinWield() && !!this.run.weapon2;
+    const l2 = hasOff ? (this.run.weapon2Level || 1) : WEAPON_MAX_LEVEL;
+    if (hasOff && l2 < wlvl && l2 < WEAPON_MAX_LEVEL) return 'off';
+    if (wlvl < WEAPON_MAX_LEVEL) return 'main';
+    if (hasOff && l2 < WEAPON_MAX_LEVEL) return 'off';
+    return null;
+  }
+
+  /** Forge one carried weapon to the next level (+16% base damage, max 5). hand: 'main' | 'off'. */
+  upgradeWeapon(hand = 'main') {
+    const off = hand === 'off' && this.hasTwinWield() && !!this.run.weapon2;
+    const key = off ? 'weapon2Level' : 'weaponLevel';
+    const lvl = this.run[key] || 1;
+    if (lvl >= WEAPON_MAX_LEVEL) return false;
+    this.run[key] = lvl + 1;
     const p = this.player;
-    const W = WEAPONS[this.run.weapon];
+    const W = WEAPONS[off ? this.run.weapon2 : this.run.weapon];
     this.addRing(p.x, p.y, 80, W.color, 0.45);
     this.addBurst(p.x, p.y, 16, { color: W.color, speed: 240, size: 4, life: 0.5, glow: true });
-    this.addText(p.x, p.y - 50, `${W.name.toUpperCase()} LV ${this.run.weaponLevel}!`, W.color, { size: 23, life: 1.2, outline: '#2a123a' });
+    this.addText(p.x, p.y - 50, `${W.name.toUpperCase()} LV ${this.run[key]}${off ? ' · OFF-HAND' : ''}!`, W.color, { size: 23, life: 1.2, outline: '#2a123a' });
+    if (off) this.syncOffhand();
     return true;
   }
 
   /** Build the random stock for this shop visit. Every visit has the same shelves:
-   *  3 perks, 3 armor/item cards (2 armor + 1 item), 1 weapon/forge card and 1 magic card.
+   *  2 perks, 2 armor/item cards (1 armor + 1 item), 1 weapon/forge card and 1 magic card.
    *  Rarity is a lucky roll and rarer cards cost more. A piece of gear you already
    *  own comes back as an upgrade card (+1 level). */
   rollShopOffers() {
     const rng = mulberry32((this.run.seed ^ Math.imul(this.wave, 40503) ^ Math.imul((this.shopRolls || 0) + 1, 2246822519) ^ 0x5bd1e995) >>> 0);
     const offers = [];
     const add = (o) => offers.push({ uid: 'o' + offers.length + '_' + Math.floor(rng() * 1e6), sold: false, ...o });
-    const bossShop = !!(this.waveDef && this.waveDef.bossWave);
     const wlvl = this.run.weaponLevel || 1;
     const luck = this.luckValue();
     // Prices are 1/4 of the old values, rounded down (a 40-coin card now costs 10),
@@ -3883,59 +4075,68 @@ export class Game {
       return { rarity: id, eff: r.eff, priceMul: r.price };
     };
 
-    // 1) PERKS (always 3): stackable passives. The card text shows the real numbers.
+    // 1) PERKS (always 2): stackable passives, up to 3 copies of each. The card text shows the real numbers.
     const perks = (this.run.perks = this.run.perks || {});
     const perkPool = PERKS.filter((p) => !p.mythic && reqOk(p.req, this.run.weapon, wlvl) && this.perkCanStack(p.id));
-    const perkPicks = shuffleWith(rng, perkPool).slice(0, Math.min(3, perkPool.length));
+    const perkPicks = shuffleWith(rng, perkPool).slice(0, Math.min(2, perkPool.length));
     for (const p of perkPicks) {
       const rr = rollR(p);
       add({ section: 'perks', kind: 'perk', id: p.id, name: p.name, icon: p.icon, desc: scaledDesc(p.desc, rr.eff), cost: price(Math.round(p.cost * rr.priceMul * (0.95 + rng() * 0.15))), tag: 'PERK', rarity: rr.rarity, eff: rr.eff, owned: perks[p.id] || 0 });
     }
 
-    // 2) ARMOR & ITEMS (always 3): 2 armor cards + 1 item card. Owned gear comes back as an upgrade.
+    // 2) ARMOR & ITEMS (always 2): 1 armor card + 1 item card. Owned gear comes back as an upgrade
+    //    unless it is already maxed or has fixed mods (those never improve).
     const gearCard = (kind, def) => {
       const list = kind === 'armor' ? this.run.armor : this.run.items;
+      const fixed = gearIsFixed(def);
       if (list.includes(def.id)) {
+        if (fixed) return false;
         const gi = this.gearInfo(def.id);
-        if ((gi.lvl || 1) >= GEAR_MAX_LEVEL) return false;
-        const r = RARITY_BY_ID[gi.r] || RARITY_BY_ID.common;
         const lvl = gi.lvl || 1;
-        const cost = price(Math.round(def.cost * r.price * 0.7 * lvl * (0.95 + rng() * 0.1)));
+        if (lvl >= GEAR_MAX_LEVEL) return false;
+        const r = RARITY_BY_ID[gi.r] || RARITY_BY_ID.common;
+        // Upgrades get cheaper than a full new piece, then rise gently per level.
+        const cost = price(Math.round(def.cost * r.price * (0.55 + 0.22 * (lvl - 1)) * (0.95 + rng() * 0.1)));
         add({ section: 'gear', kind, id: def.id, upgrade: true, rarity: gi.r, eff: r.eff, level: lvl, name: def.name, icon: def.icon, desc: `Upgrade to Lv ${lvl + 1}: ${gearDesc(def, gi.r, lvl + 1)}`, cost, tag: 'FORGE' });
         return true;
       }
-      const rr = rollR(def);
+      const rr = fixed ? { rarity: 'common', eff: 1, priceMul: 1 } : rollR(def);
       add({ section: 'gear', kind, id: def.id, slot: def.slot, rarity: rr.rarity, eff: rr.eff, level: 1, name: def.name, icon: def.icon, desc: gearDesc(def, rr.rarity, 1), cost: price(Math.round(def.cost * rr.priceMul * (0.9 + rng() * 0.2))), tag: kind === 'armor' ? 'ARMOR' : 'ITEM' });
       return true;
     };
-    const armorPool = shuffleWith(rng, ARMOR.filter((a) => !a.mythic));
-    const itemPool = shuffleWith(rng, ITEMS.filter((a) => !a.mythic));
+    const armorPool = shuffleWith(rng, ARMOR.filter((a) => !a.mythic && !this.gearIsMaxed(a.id)));
+    const itemPool = shuffleWith(rng, ITEMS.filter((a) => !a.mythic && !this.gearIsMaxed(a.id)));
     const armorPicks = [];
     let itemPicked = 0;
-    for (const a of armorPool) { if (armorPicks.length >= 2) break; if (gearCard('armor', a)) armorPicks.push(a); }
+    for (const a of armorPool) { if (armorPicks.length >= 1) break; if (gearCard('armor', a)) armorPicks.push(a); }
     for (const a of itemPool) { if (itemPicked >= 1) break; if (gearCard('item', a)) itemPicked++; }
-    // Keep the shelf at 3 cards if a slot is maxed or a pool runs dry.
+    // Keep the shelf at 2 cards if a slot is maxed or a pool runs dry.
     let guard = 0;
-    while (armorPicks.length + itemPicked < 3 && guard++ < 10) {
-      const wantArmor = armorPicks.length < 2;
+    while (armorPicks.length + itemPicked < 2 && guard++ < 10) {
+      const wantArmor = armorPicks.length < 1;
       const extraArmor = armorPool.filter((a) => !armorPicks.includes(a));
       const extraItems = itemPool.filter((a) => !offers.some((o) => o.id === a.id));
       const extra = shuffleWith(rng, [...(wantArmor ? extraArmor.map((a) => ['armor', a]) : []), ...extraItems.map((a) => ['item', a])])[0];
       if (!extra) break;
       const [kind, def] = extra;
       if (kind === 'armor') { if (gearCard('armor', def)) armorPicks.push(def); }
-      else { gearCard('item', def); itemPicked++; }
+      else { if (gearCard('item', def)) itemPicked++; }
     }
 
     // 3) WEAPONS & MAGIC (always BOTH): one weapon card (sometimes a forge
-    // upgrade for the weapon you carry) AND one magic ability, in every shop
-    // including boss shops. These are the big-impact buys, so they cost more:
-    // weapon cards and forges are marked up 1.5x, and spell costs are raised.
+    // upgrade for one of the weapons you carry) AND one magic ability, in every
+    // shop including boss and Endless shops. New weapons cost 1.2x.
     const cur = WEAPONS[this.run.weapon];
-    if (!bossShop && wlvl < WEAPON_MAX_LEVEL && rng() < 0.4) {
-      const curBase = weaponBaseFor(cur, this.run.weaponRarity || 'common', wlvl);
-      const nextBase = weaponBaseFor(cur, this.run.weaponRarity || 'common', wlvl + 1);
-      add({ section: 'special', kind: 'weapon', id: cur.id, upgrade: true, weaponLevel: wlvl, rarity: 'common', eff: 1, name: cur.name, icon: cur.icon, desc: `Forge your main weapon to Lv ${wlvl + 1}: +${fmtNum(WEAPON_LEVEL_STEP * 100)}% base damage. Base damage ${fmtNum(curBase)} → ${fmtNum(nextBase)}.`, cost: price(Math.round(cur.cost * 0.9 * wlvl)), tag: 'FORGE' });
+    const forgeHand = this.forgeTarget();
+    if (forgeHand && rng() < 0.4) {
+      const off = forgeHand === 'off';
+      const forgeW = WEAPONS[off ? this.run.weapon2 : this.run.weapon];
+      const curLvl = off ? (this.run.weapon2Level || 1) : wlvl;
+      const curR = off ? (this.run.weapon2Rarity || 'common') : (this.run.weaponRarity || 'common');
+      const curBase = weaponBaseFor(forgeW, curR, curLvl);
+      const nextBase = weaponBaseFor(forgeW, curR, curLvl + 1);
+      const handName = off ? 'off-hand' : 'main';
+      add({ section: 'special', kind: 'weapon', id: forgeW.id, upgrade: true, hand: forgeHand, weaponLevel: curLvl, rarity: 'common', eff: 1, name: forgeW.name, icon: forgeW.icon, desc: `Forge your ${handName} weapon to Lv ${curLvl + 1}: +${fmtNum(WEAPON_LEVEL_STEP * 100)}% base damage. Base damage ${fmtNum(curBase)} → ${fmtNum(nextBase)}.`, cost: price(Math.round(forgeW.cost * 0.9 * curLvl)), tag: off ? 'FORGE · OFF-HAND' : 'FORGE' });
     } else {
       const offId = this.hasTwinWield() ? this.run.weapon2 : null;
       const others = Object.values(WEAPONS).filter((w) => w.id !== cur.id && w.id !== offId);
@@ -3946,7 +4147,7 @@ export class Game {
       const startLevel = wlvl >= WEAPON_MAX_LEVEL ? 2 : 1;
       const forged = startLevel > 1;
       const forgedDesc = forged ? `Comes forged at Lv ${startLevel}: +${fmtNum(WEAPON_LEVEL_STEP * 100 * (startLevel - 1))}% base damage. ` : '';
-      add({ section: 'special', kind: 'weapon', id: w.id, upgrade: false, startLevel, rarity: rr.rarity, eff: rr.eff, name: w.name, icon: w.icon, desc: `${forgedDesc}${weaponDesc(w, rr.rarity, startLevel)}`, cost: price(Math.round(w.cost * rr.priceMul * 1.5 * (forged ? 1.25 : 1) * (0.9 + rng() * 0.2))), tag: forged ? `WEAPON · LV ${startLevel}` : 'WEAPON' });
+      add({ section: 'special', kind: 'weapon', id: w.id, upgrade: false, startLevel, rarity: rr.rarity, eff: rr.eff, name: w.name, icon: w.icon, desc: `${forgedDesc}${weaponDesc(w, rr.rarity, startLevel)}`, cost: price(Math.round(w.cost * rr.priceMul * 1.2 * (forged ? 1.25 : 1) * (0.9 + rng() * 0.2))), tag: forged ? `WEAPON · LV ${startLevel}` : 'WEAPON' });
     }
     // Rare Mythic card: one of the 10 Mythic relics takes the magic card's place.
     const mythicCard = rng() < this.mythicChance(luck) ? this.rollMythicOffer(rng, { cost: true }) : null;
@@ -3963,18 +4164,25 @@ export class Game {
 
   /** Buy one shop card. Perks stack. For a new item with every item slot full, pass
    *  replaceIndex (0..slots-1) to pick the piece to drop; without it, returns 'choose'. */
-  buyOffer(uid, replaceIndex = -1) {
+  buyOffer(uid, replaceIndex = -1, hand = 'main') {
     if (this.state !== 'shop') return false;
     const o = this.shopOffers.find((x) => x.uid === uid);
     if (!o || o.sold) return false;
     if ((o.kind === 'armor' || o.kind === 'item') && o.upgrade) {
       const gi = this.gearInfo(o.id);
-      if ((gi.lvl || 1) >= GEAR_MAX_LEVEL) return false;
+      if (gearIsFixed(GEAR_BY_ID[o.id]) || (gi.lvl || 1) >= GEAR_MAX_LEVEL) return false;
     } else if (o.kind === 'armor' || o.kind === 'item') {
       const list = o.kind === 'armor' ? this.run.armor : this.run.items;
       if (o.kind === 'item' && list.length >= this.itemSlots() && !(replaceIndex >= 0 && replaceIndex < list.length)) return 'choose';
     }
-    if (o.kind === 'weapon' && o.upgrade && (this.run.weaponLevel || 1) >= WEAPON_MAX_LEVEL) return false;
+    let forgeHand = 'main';
+    if (o.kind === 'weapon' && o.upgrade) {
+      forgeHand = o.hand || 'main';
+      const off = forgeHand === 'off';
+      if (off && !(this.hasTwinWield() && this.run.weapon2)) return false;
+      const lvl = off ? (this.run.weapon2Level || 1) : (this.run.weaponLevel || 1);
+      if (lvl >= WEAPON_MAX_LEVEL) return false;
+    }
     if (!this.payCoins(o.cost)) { this.audio.deny(); return false; }
     o.sold = true;
     let msg = `Bought ${o.name}.`;
@@ -3983,6 +4191,7 @@ export class Game {
       msg = `${o.name} perk gained (owned ×${this.run.perks[o.id]}).`;
     } else if (o.kind === 'armor' || o.kind === 'item') {
       const r = this.equipGear(o.kind, o.id, replaceIndex, o.rarity || 'common');
+      if (r && r.maxed) { o.sold = false; this.run.coins += o.cost; return false; }
       if (r && r.upgraded) msg = `${o.name} upgraded to Lv ${r.lvl}!`;
       else if (r && r.replaced) msg = `${o.name} equipped (dropped ${r.replaced}).`;
       else msg = `${o.name} equipped.`;
@@ -3990,9 +4199,20 @@ export class Game {
       this.run.spells[o.id] = (this.run.spells[o.id] || 0) + 1;
       msg = `${o.name} learned (Lv ${this.run.spells[o.id]}).`;
     } else if (o.kind === 'weapon') {
-      if (o.upgrade) { this.upgradeWeapon(); msg = `${o.name} forged: main weapon Lv ${this.run.weaponLevel}.`; }
-      else if (this.hasTwinWield() && !this.run.weapon2) { this.equipOffhand(o.id, o.rarity || 'common', o.startLevel || 1); msg = `${o.name} equipped in your off hand!`; }
-      else { this.equipWeapon(o.id, o.rarity || 'common', o.startLevel || 1); msg = `${o.name} equipped!`; }
+      if (o.upgrade) {
+        this.upgradeWeapon(forgeHand);
+        const lvl = forgeHand === 'off' ? this.run.weapon2Level : this.run.weaponLevel;
+        msg = `${o.name} forged: ${forgeHand === 'off' ? 'off-hand' : 'main'} weapon Lv ${lvl}.`;
+      } else if (hand === 'off' && this.hasTwinWield() && this.run.weapon2) {
+        this.equipOffhand(o.id, o.rarity || 'common', o.startLevel || 1);
+        msg = `${o.name} equipped in your off hand!`;
+      } else if (this.hasTwinWield() && !this.run.weapon2) {
+        this.equipOffhand(o.id, o.rarity || 'common', o.startLevel || 1);
+        msg = `${o.name} equipped in your off hand!`;
+      } else {
+        this.equipWeapon(o.id, o.rarity || 'common', o.startLevel || 1);
+        msg = `${o.name} equipped!`;
+      }
     }
     this.shopMsg = msg;
     this.saveRun();
@@ -4044,7 +4264,9 @@ export class Game {
       }
     }
     const hasMult = opts.mult !== undefined;
-    const crit = !!opts.crit || (hasMult && opts.mult >= 1.45 && !opts.dot);
+    // Only a real critical roll gets critical feedback. High momentum alone
+    // makes hits bigger, but must not fake the yellow "!" and critical sound.
+    const crit = !!opts.crit && !opts.dot;
     const size = opts.dot ? 13 : Math.round(18 + Math.min(12, dmg / 4)) + (crit ? 6 : 0);
     // Multi-hit builds: a hit on the same foe within 0.16 s adds to the number
     // that is already on screen instead of spawning another number and spark burst.

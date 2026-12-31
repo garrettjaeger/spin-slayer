@@ -317,8 +317,8 @@ function dangerMove(g) {
           push((-ey / d) * side, (ex / d) * side, 1.4);
           if (rem < 0.2 && d < reach - 8) dash = true;
         }
-      } else if (kind === 'slam') {
-        const r = (def.slamRadius || 100) + p.radius + 14;
+      } else if (kind === 'slam' || kind === 'nova') {
+        const r = (kind === 'nova' ? (def.novaRadius || 135) : (def.slamRadius || 100)) + p.radius + 14;
         if (d < r + 26) {
           push(ex, ey, 3.0);
           if (rem < 0.24 && d < r - 10) dash = true;

@@ -15,8 +15,6 @@ import { WAVES_PER_LEVEL } from './core.js';
 export const ENEMY_HP_A = 0.006; // linear term of log(hp scale) per wave
 export const ENEMY_HP_B = 0.00200; // quadratic term: growth rises from +2% to +90% a level
 export const ENEMY_DMG_GROWTH = 1.024; // per wave (about +7% per level)
-export const BOSS_HP_A = 0.0450; // bosses use a gentler curve: their base HP is already big
-export const BOSS_HP_B = 0.00035;
 export const BOSS_DMG_GROWTH = 1.018; // per wave (about x2.6 by wave 54)
 
 /* Endless aftermath keeps the final story wave's health curve and adds a steady
@@ -25,31 +23,61 @@ export const ENDLESS_HP_GROWTH = 1.08; // per endless level
 export const ENDLESS_DMG_GROWTH = 1.04; // per endless level
 export const STORY_WAVES = 54; // 18 story levels x 3 waves; the curve caps here
 
-/* Per-level health shaping for the 18 story levels (level 1..18). The wave
- * curve above sets the overall growth; this table bends it per level so the
- * time to beat a level rises inside every world (L1 < L2 < L3, with each boss
- * level the slowest in its world). A new world's L1 is a little easier than the
- * previous world's L3 (about 5-10% faster) and clearly harder than the previous
- * world's L1. The bot's power jumps after each boss shop, so the first level of
- * worlds 4-6 carries the largest multipliers; the table was fitted to the bot's
- * median clear times in scripts/sim-speed.mjs. Endless starts from the level 18
- * value. Refit together with PAR_COEF (node scripts/sim-speed.mjs --fit). */
-export const LEVEL_HP_MULT = [1.00, 3.22, 1.70, 1.19, 1.63, 1.19, 4.24, 3.76, 2.91, 8.66, 5.25, 3.80, 1.93, 2.69, 2.68, 2.50, 1.18, 0.92];
+/* Health is shaped separately for regular foes and bosses.
+ *
+ * Regular foes: NORMAL_HP_TARGETS is the designed health multiplier at the last
+ * wave of each story level (1..18). It rises smoothly and never falls: each
+ * level is a little harder than the one before. The table is turned into
+ * LEVEL_HP_MULT by dividing out the base log-quadratic wave curve at the level
+ * end, so the in-level wave growth still comes from ENEMY_HP_A/B.
+ *
+ * Bosses: every boss has a designed total HP (BOSS_HP_TARGETS, one per story
+ * world) instead of inheriting an arch's base HP and the regular curve. The
+ * final story boss is the largest target. Boss trait modifiers (Colossal,
+ * Thick-Hide, Brittle Shell) still multiply this target through def.hpMul.
+ * Endless bosses start above the final story target and grow per level. */
+export const NORMAL_HP_TARGETS = [
+  1.0, 1.6, 2.4, 3.5, 5.0, 7.0,
+  10.0, 14.0, 19.0, 28.0, 38.0, 50.0,
+  55.0, 74.0, 100.0, 140.0, 190.0, 260.0,
+];
+export const BOSS_HP_TARGETS = [1600, 4400, 17500, 36000, 58000, 76000];
+export const ENDLESS_BOSS_BASE_HP = 84000; // level 19 boss, above the final story boss
+export const ENDLESS_BOSS_GROWTH = 1.12; // per endless level after level 19
+
+export const LEVEL_HP_MULT = NORMAL_HP_TARGETS.map((target, i) => {
+  const wEnd = (i + 1) * WAVES_PER_LEVEL - 1;
+  const base = Math.exp(ENEMY_HP_A * wEnd + ENEMY_HP_B * wEnd * wEnd);
+  return Math.round((target / base) * 10000) / 10000;
+});
+
+/** Designed total health for a boss at a story level (3, 6 ... 18) or an
+ *  endless level (19+), before trait modifiers (def.hpMul). */
+export function bossHpTargetForLevel(level) {
+  const lvl = Math.max(1, Math.floor(level || 1));
+  const storyLevels = STORY_WAVES / WAVES_PER_LEVEL;
+  if (lvl > storyLevels) {
+    const over = lvl - storyLevels; // 1 at level 19
+    return Math.round(ENDLESS_BOSS_BASE_HP * Math.pow(ENDLESS_BOSS_GROWTH, over - 1));
+  }
+  // Story bosses sit at the last level of each 3-level world.
+  const world = Math.min(BOSS_HP_TARGETS.length - 1, Math.floor((lvl - 1) / WAVES_PER_LEVEL));
+  return BOSS_HP_TARGETS[world];
+}
 
 /** Health, damage, speed and armor multipliers for one enemy spawn.
- *  over = endless levels past the final story level (0 in the story). */
+ *  over = endless levels past the final story level (0 in the story).
+ *  For bosses hpScale is 1: their total HP comes from bossHpTargetForLevel(). */
 export function enemyScale(wave, isBoss, over = 0) {
   const wRaw = Math.max(0, (wave || 1) - 1);
   const w = Math.min(wRaw, STORY_WAVES - 1); // story curve; Endless grows past it with ENDLESS_*
   const o = Math.max(0, over || 0);
   const lvl = Math.min(STORY_WAVES / WAVES_PER_LEVEL - 1, Math.floor(w / WAVES_PER_LEVEL));
   const lvlHp = LEVEL_HP_MULT[lvl] ?? 1;
-  const hpBase = isBoss
-    ? Math.exp(BOSS_HP_A * w + BOSS_HP_B * w * w)
-    : Math.exp(ENEMY_HP_A * w + ENEMY_HP_B * w * w);
+  const hpBase = Math.exp(ENEMY_HP_A * w + ENEMY_HP_B * w * w);
   const dmgBase = Math.pow(isBoss ? BOSS_DMG_GROWTH : ENEMY_DMG_GROWTH, w);
   return {
-    hpScale: hpBase * lvlHp * Math.pow(ENDLESS_HP_GROWTH, o),
+    hpScale: isBoss ? 1 : hpBase * lvlHp * Math.pow(ENDLESS_HP_GROWTH, o),
     dmgScale: dmgBase * Math.pow(ENDLESS_DMG_GROWTH, o),
     speedMul: o > 0 ? Math.min(1.35, 1 + 0.015 * o) : 1,
     armor: o > 0 ? Math.min(0.55, 0.03 * o) : 0,
@@ -65,29 +93,29 @@ export function enemyScale(wave, isBoss, over = 0) {
  * least squares to the MEDIAN clear time of the 13-run bot mix in
  * scripts/sim-speed.mjs divided by PAR_FIT_RATIO. The median is used because
  * one weak build can take twice as long as the others and would pull a mean
- * up. The quartic smooths the per-world clear-time pattern (LEVEL_HP_MULT)
- * into a gently rising par; with PAR_FIT_RATIO the bot's median lands near
- * 85% of par, and only its fastest clears earn a full bonus. Refit after
- * changing enemy or upgrade curves or LEVEL_HP_MULT:
+ * up. The quartic smooths the per-level medians into a gently rising par. With
+ * PAR_FIT_RATIO below 1 the bot's median lands under par (leaving room for a
+ * slower, defensive human clear), and only its fastest clears earn a full
+ * bonus. Refit after changing enemy or upgrade curves or boss targets:
  *
  *   node scripts/sim-speed.mjs --fit
  *
- * and paste the printed coefficients into PAR_COEF (keep PAR_FIT_RATIO). */
+ * and paste the printed coefficients into PAR_COEF. */
 export const PAR_FIT_RATIO = 0.85;
 export const PAR_LEVEL_MID = 9.5; // story levels 1..18 are centred on this level
 export const PAR_LEVEL_SPAN = 9; // and scaled by this span
-export const PAR_COEF = [115.59469, 66.69029, -8.64457, 30.69810, 52.39601]; // c0..c4
+export const PAR_COEF = [143.88925, 36.85056, -36.17595, 65.90336, 43.30591]; // c0..c4 (refit after shop size and late HP retune)
 
-/* Endless aftermath (level 19+): par continues from the level 18 value (just
- * below it) and eases down to a floor over a few levels, then holds. The bot's
- * endless medians sit near 100-175 s over levels 19-24 (it keeps upgrading
- * while the health curve keeps rising), so par starts at 205 s and eases to a
- * 120 s floor. Endless medians land near 0.77-0.93 of par over levels 19-24,
+/* Endless aftermath (level 19+): par starts near the level 18 pace and eases
+ * down to a floor over a few levels, then holds. The bot's endless medians
+ * sit near 120-225 s over levels 19-24 (it keeps upgrading while the health
+ * curve keeps rising), so par starts at 265 s and eases to a 150 s floor over
+ * three levels. Endless medians land near 0.67-0.88 of par over levels 19-24,
  * and the flat floor while endless health keeps growing makes the bonus harder
  * deeper in. */
-export const PAR_ENDLESS_BASE = 205; // par for level 19
-export const PAR_ENDLESS_FLOOR = 120; // par eases down to this value and holds
-export const PAR_ENDLESS_EASE = 2; // levels: time constant of the ease
+export const PAR_ENDLESS_BASE = 265; // par for level 19
+export const PAR_ENDLESS_FLOOR = 150; // par eases down to this value and holds
+export const PAR_ENDLESS_EASE = 3; // levels: time constant of the ease
 
 /** Par clear time in seconds for a level (story 1..18, then endless 19+). */
 export function parTimeForLevel(level) {

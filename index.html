@@ -7,7 +7,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <title>Spin Slayer — Spin. Flip. Slay.</title>
+    <title>Spin Slayer — Spin. Switch. Slay.</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23241550'/%3E%3Cpath d='M12 52L26 32' stroke='%23ffb26b' stroke-width='7' stroke-linecap='round'/%3E%3Ccircle cx='35' cy='25' r='15' fill='%23dfe7ff' stroke='%23262b4a' stroke-width='4'/%3E%3Ccircle cx='35' cy='25' r='5' fill='%23ffd166' stroke='%23262b4a' stroke-width='3'/%3E%3C/svg%3E" />
   </head>
   <body>
@@ -85,7 +85,7 @@
                 <div class="mom-fill" id="momFill"></div>
                 <div class="mom-ticks"><i></i><i></i><i></i><i></i></div>
               </div>
-              <div class="mom-foot"><span id="momHint">Hold LEFT CLICK / J to spin</span><span id="momPct">0%</span></div>
+              <div class="mom-foot"><span id="momHint">Spins by itself · switch direction</span><span id="momPct">0%</span></div>
             </div>
 
             <div class="status-panel">
@@ -105,7 +105,7 @@
                 <span class="logo-top">SPIN</span>
                 <span class="logo-bottom">SLAYER</span>
               </h1>
-              <p class="tagline">Spin. Flip. Smash the horde.</p>
+              <p class="tagline">Spin. Switch. Smash the horde.</p>
               <p class="title-desc">A roguelite arena brawler with spinning chain weapons, random shops and six worlds to conquer. Your Embers carry over.</p>
               <div class="title-meta">
                 <span class="title-embers" id="titleEmbers">🔥 0 Embers</span>
@@ -138,8 +138,8 @@
               </div>
               <div class="controls-card keyboard-only">
                 <div class="control"><span class="ck"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>Move</span></div>
-                <div class="control"><span class="ck"><kbd>L-CLICK</kbd><kbd>J</kbd></span><span>Spin clockwise</span></div>
-                <div class="control"><span class="ck"><kbd>R-CLICK</kbd><kbd>L</kbd></span><span>Spin counter-clockwise</span></div>
+                <div class="control"><span class="ck"><kbd>L-CLICK</kbd><kbd>J</kbd></span><span>Switch spin clockwise</span></div>
+                <div class="control"><span class="ck"><kbd>R-CLICK</kbd><kbd>L</kbd></span><span>Switch spin counter-clockwise</span></div>
                 <div class="control"><span class="ck"><kbd>SPACE</kbd></span><span>Dash (dodges hits)</span></div>
                 <div class="control"><span class="ck"><kbd>ESC</kbd></span><span>Pause</span></div>
               </div>
@@ -153,7 +153,7 @@
               <div class="modal-panel ng-panel">
                 <div class="eyebrow gold">FIRST TIME IN THE PIT?</div>
                 <h2>LEARN TO SPIN?</h2>
-                <p class="modal-tip">A short guided run teaches move, spin, reverse, smash and dash. You can also start it later from the TUTORIAL button.</p>
+                <p class="modal-tip">A short guided run teaches move, switch spin, reverse, smash and dash. You can also start it later from the TUTORIAL button.</p>
                 <div class="modal-actions">
                   <button id="btnTutYes" class="btn btn-primary" type="button"><span>PLAY TUTORIAL</span><kbd class="kb-only">ENTER</kbd></button>
                   <button id="btnTutNo" class="btn btn-ghost" type="button"><span>SKIP</span></button>
@@ -270,6 +270,7 @@
               <div id="chestCompare" class="replace-cards chest-compare hidden"></div>
               <div class="modal-actions">
                 <button id="btnChestYes" class="btn btn-primary" type="button"><span>ACCEPT</span><kbd>ENTER</kbd></button>
+                <button id="btnChestAlt" class="btn btn-primary hidden" type="button"><span id="chestAltLabel">EQUIP OFF-HAND</span></button>
                 <button id="btnChestNo" class="btn btn-ghost" type="button"><span id="chestNoLabel">TAKE GOLD</span><kbd>N</kbd></button>
               </div>
             </div>
@@ -285,6 +286,7 @@
               <div id="replaceCards" class="replace-cards"></div>
               <div class="modal-actions">
                 <button id="btnReplaceConfirm" class="btn btn-primary hidden" type="button"><span id="replaceConfirmLabel">REPLACE</span></button>
+                <button id="btnReplaceAlt" class="btn btn-primary hidden" type="button"><span id="replaceAltLabel">EQUIP OFF-HAND</span></button>
                 <button id="btnReplaceCancel" class="btn btn-ghost" type="button"><span>CANCEL</span></button>
               </div>
             </div>
@@ -400,7 +402,7 @@
       </div>
 
       <!-- Touch controls (sized in screen pixels, not scaled with the arena) -->
-      <div id="touchControls" aria-hidden="true">
+      <div id="touchControls" role="group" aria-label="Touch controls">
         <div id="joyZone" class="joy-zone">
           <div id="joyBase" class="joy-base">
             <svg class="joy-arrows" viewBox="0 0 100 100" aria-hidden="true">

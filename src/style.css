@@ -569,7 +569,7 @@ body.touch .levelclear-overlay::before,
 body.touch .spin-alert.clank { animation: none; }
 body.touch .shop-overlay { background: rgba(6, 4, 18, 0.93); }
 body.touch .shop-panel { max-height: 700px; overflow-y: auto; }
-body.touch .shop-card { min-height: 86px; }
+body.touch .shop-card { min-height: 86px; padding: 7px 8px 8px 10px; }
 body.touch .shop-card > .sc-tag { position: static; }
 body.touch .title-actions { gap: 8px; }
 body.touch .lo-chip { font-size: 12px; padding: 3px 8px; }
@@ -593,8 +593,8 @@ body.touch .weapon-switch, body.touch .dash-chip { display: none; }
 body.touch .bottom-hud { justify-content: center; }
 body.touch .status-panel { position: absolute; right: 22px; bottom: 6px; min-width: 0; margin: 0; }
 body.touch .touch-mini.dash.cooling { opacity: 0.4; filter: saturate(0.45); }
-body.touch .sc-buy { min-height: 76px; width: 74px; font-size: 16px; }
-body.touch .sc-buy .coin-dot { font-size: 18px; }
+body.touch .sc-buy { min-height: 88px; width: 88px; font-size: 17px; }
+body.touch .sc-buy .coin-dot { font-size: 20px; }
 body.touch .btn-next { min-height: 84px; padding: 12px 24px 10px; font-size: 27px; }
 body.touch .btn-reroll { min-height: 84px; padding: 10px 14px; font-size: 22px; }
 body.touch .shop-foot { flex-wrap: wrap; }
@@ -648,7 +648,7 @@ body.touch .spin-alert { bottom: 96px; bottom: max(96px, calc(env(safe-area-inse
 
 .buff-chip.reversal { color: #ffd166; }
 
-#weaponCard.static { pointer-events: none; cursor: default; border-color: rgba(255, 209, 102, 0.45); background: linear-gradient(180deg, #32205f, #20133d); color: #fff; }
+#weaponCard.static { pointer-events: auto; cursor: pointer; border-color: rgba(255, 209, 102, 0.45); background: linear-gradient(180deg, #32205f, #20133d); color: #fff; }
 .w-emoji { display: flex; align-items: center; justify-content: center; font-size: 23px; line-height: 1; }
 
 /* Random shop stock, loadout strip and camp */
@@ -973,7 +973,7 @@ body.touch.layout-portrait .hud .icon-btn svg { width: 26px; height: 26px; }
 body.touch.layout-portrait .stat-pill { height: 44px; font-size: 16px; }
 body.touch.layout-portrait .hud-center { position: static; transform: none; }
 body.touch.layout-portrait .hp-bar { width: 150px; }
-body.touch.layout-portrait .bottom-hud { flex-direction: column; align-items: center; justify-content: flex-end; height: 118px; }
+body.touch.layout-portrait .bottom-hud { flex-direction: column; align-items: center; justify-content: flex-end; height: auto; padding: 0 14px 170px; }
 body.touch.layout-portrait .weapon-switch { display: none; }
 body.touch.layout-portrait .status-panel { position: static; order: 3; flex-direction: row; justify-content: center; }
 body.touch.layout-portrait .momentum-panel { order: 2; width: 100%; max-width: 620px; }

@@ -13,7 +13,7 @@ export const WEAPON_MAX_LEVEL = 5;
 export const WEAPONS = {
   mace: {
     id: 'mace', name: 'Whirl Mace', short: 'MACE', tag: 'Chain · fast spin', icon: '☄️',
-    baseDamage: 15, baseLength: 76, headRadius: 19, maxOmega: 12.5, baseOmega: 4.8, spinUp: 5.4,
+    baseDamage: 17, baseLength: 76, headRadius: 19, maxOmega: 12.5, baseOmega: 4.8, spinUp: 5.4,
     hitCooldown: 0.27, knockback: 250, bendK: 58, bendC: 3.4, bendMax: 0.5,
     critChance: 0.05, critMult: 1.8,
     chainA: '#ffcf7a', chainB: '#ff7a59', color: '#ffd166', cost: 44,
@@ -22,7 +22,7 @@ export const WEAPONS = {
   },
   axe: {
     id: 'axe', name: 'Stiff Axe', short: 'AXE', tag: 'Chain · heavy hits', icon: '🪓',
-    baseDamage: 27, baseLength: 81, headRadius: 25, maxOmega: 9.6, baseOmega: 3.8, spinUp: 6.4,
+    baseDamage: 23, baseLength: 81, headRadius: 25, maxOmega: 9.6, baseOmega: 3.8, spinUp: 6.4,
     hitCooldown: 0.34, knockback: 440, bendK: 96, bendC: 6.2, bendMax: 0.26,
     critChance: 0.1, critMult: 2.1,
     chainA: '#e3a05c', chainB: '#a56636', color: '#ff6b6b', cost: 56,
@@ -45,7 +45,7 @@ export const WEAPONS = {
     dualHead: true, headDamageMult: 0.62, critChance: 0.08, critMult: 1.7,
     chainA: '#9ef3ff', chainB: '#5aa6ff', color: '#7dffb2', cost: 56,
     desc: 'Two heavy balls on one grip. They spin in opposite directions.',
-    perk: 'Both heads hit at once, each for 62% damage. +8% crit chance and crits ×1.7.',
+    perk: 'Both heads hit on their own cooldown, each for 62% damage and from opposite sides. +8% crit chance and crits ×1.7.',
   },
   mallet: {
     id: 'mallet', name: 'Rumble Mallet', short: 'MALLET', tag: 'Chain · shock rings', icon: '🔨',

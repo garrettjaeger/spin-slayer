@@ -150,13 +150,14 @@ export const ENEMIES = {
     windup: 0.95, recover: 0.7, cooldown: 2.0, range: 104, slamRadius: 130, knockResist: 0.08,
     throwCooldown: 3.0, throwWindup: 0.72, throwCount: 1, throwSpread: 0.28,
     projectile: { kind: 'boulder', speed: 240, radius: 17, damage: 19, life: 5 },
-    spinSap: 0.012, blurb: 'Slams the floor and hurls boulders you can shatter.',
+    spinSap: 0.012, blurb: 'Slams the floor and hurls boulders you can shatter, even up close.',
   },
   lich: {
     name: 'Arch-Lich Vharn', ai: 'lich', boss: true, hp: 1320, speed: 72, radius: 32, damage: 16, xp: 280, coins: 120, color: '#63f3ff',
     windup: 0.9, recover: 0.35, ringCooldown: 2.8, ringCount: 8, teleportCooldown: 7.0, summonCooldown: 9.5, knockResist: 0.25,
     projectile: { kind: 'orb', speed: 150, radius: 9, damage: 12, life: 7, color: '#5ef2ff', core: '#e9ffff', heavy: true },
-    spinSap: 0.012, blurb: 'Teleports, summons minions, and fills the pit with heavy spellfire that cannot be parried.',
+    spinSap: 0.012, blurb: 'Teleports, summons minions, and fills the pit with heavy spellfire that cannot be parried. Punishes hugging with a close-range pulse.',
+    novaRadius: 135, novaWindup: 0.62, novaCooldown: 3.2,
   },
 };
 
@@ -195,6 +196,9 @@ const WAVE_POOL = [
   { type: 'wisp', min: 12, weight: 0.5 },
 ];
 const HEAVY_TYPES = new Set(['brute', 'golem', 'warden', 'warlock', 'bulwark', 'shaman', 'slime', 'bogtoad', 'sentinel', 'hexer', 'wisp', 'boar', 'splitter', 'necro']);
+// Ranged foes that need a clear line to the hero, and the summoner role.
+const RANGED_TYPES = new Set(['archer', 'shaman', 'hexer', 'wisp', 'warlock', 'necro']);
+const SUMMONER_TYPES = new Set(['necro']);
 
 /* Worlds: five themed worlds of three levels each, then the final world. Every
  * third level ends with that world's boss. Each world fights with its own enemy
@@ -225,7 +229,7 @@ export const WORLDS = [
       { type: 'archer', weight: 0.8, min: 1 }, { type: 'wisp', weight: 0.7, min: 2 }, { type: 'boar', weight: 0.6, min: 2 },
       { type: 'golem', weight: 0.6, min: 2 }, { type: 'warden', weight: 0.55, min: 2 }, { type: 'cutthroat', weight: 0.5, min: 3 },
     ],
-    boss: { arch: 'warchief', name: 'Brakka the Iron Warden', color: '#9fc4ff', hp: 1250, strength: 'thickhide', weak: 'reversal' },
+    boss: { arch: 'warchief', name: 'Brakka the Iron Warden', color: '#9fc4ff', hp: 1250, strength: 'thickhide', weak: 'reversal', novaRadius: 150, novaWindup: 0.6, novaCooldown: 3.6 },
   },
   {
     id: 4, name: 'The Grave Hollow', theme: 4, sub: 'The dead do not rest in the violet dark. Bone Callers raise them again.',
@@ -244,7 +248,7 @@ export const WORLDS = [
       { type: 'wisp', weight: 0.6, min: 2 }, { type: 'sentinel', weight: 0.6, min: 3 }, { type: 'splitter', weight: 0.5, min: 3 },
       { type: 'warden', weight: 0.5, min: 2 },
     ],
-    boss: { arch: 'warchief', name: 'Thrag Emberjaw', color: '#ff8a4d', hp: 1900, speed: 1.12, strength: 'frenzied', weak: 'hexed' },
+    boss: { arch: 'warchief', name: 'Thrag Emberjaw', color: '#ff8a4d', hp: 1900, speed: 1.12, strength: 'frenzied', weak: 'hexed', novaRadius: 165, novaWindup: 0.55, novaCooldown: 3.3 },
   },
   {
     id: 6, name: 'The Pit Eternal', theme: 3, final: true, sub: 'Every foe you have ever met, led by the thing that waits below the pit.',
@@ -256,7 +260,7 @@ export const WORLDS = [
       { type: 'warden', weight: 0.5, min: 2 },
       { type: 'bat', weight: 0.5, min: 3 }, { type: 'shaman', weight: 0.5, min: 3 }, { type: 'bulwark', weight: 0.5, min: 3 }, { type: 'pikeman', weight: 0.5, min: 3 },
     ],
-    boss: { arch: 'lich', name: 'Xarn, the Pit Tyrant', color: '#ffd166', hp: 2600, strength: 'volley', weak: 'hexed' },
+    boss: { arch: 'lich', name: 'Xarn, the Pit Tyrant', color: '#ffd166', hp: 2600, strength: 'volley', weak: 'hexed', phaseRingOnNova: true },
   },
 ];
 /** Levels in the story (6 worlds x 3 levels). Level 18 ends with the final boss. */
@@ -277,15 +281,15 @@ const BOSS_ARCHS = ['warchief', 'ogre', 'lich'];
 
 // Boss strengths and weaknesses. Story bosses use a fixed pair; Endless bosses roll one of each.
 const BOSS_STRENGTHS = [
-  { id: 'colossal', name: 'Colossal', desc: '+20% size, +15% health', apply: (d) => { d.radius = Math.round(d.radius * 1.2); d.hp = Math.round(d.hp * 1.15); if (d.slamRadius) d.slamRadius = Math.round(d.slamRadius * 1.12); if (d.range) d.range = Math.round(d.range * 1.08); } },
-  { id: 'frenzied', name: 'Frenzied', desc: '+15% speed, faster attacks', apply: (d) => { d.speed = Math.round(d.speed * 1.15); for (const k of ['windup', 'chargeWindup', 'throwWindup', 'chargeCooldown', 'throwCooldown', 'ringCooldown', 'teleportCooldown', 'summonCooldown']) if (d[k]) d[k] *= 0.85; } },
-  { id: 'thickhide', name: 'Thick-Hide', desc: '+25% health, hard to knock back', apply: (d) => { d.hp = Math.round(d.hp * 1.25); d.knockResist = Math.min(0.55, Math.max(d.knockResist, 0.45)); } },
+  { id: 'colossal', name: 'Colossal', desc: '+20% size, +15% health', apply: (d) => { d.radius = Math.round(d.radius * 1.2); d.hp = Math.round(d.hp * 1.15); d.hpMul = (d.hpMul || 1) * 1.15; if (d.slamRadius) d.slamRadius = Math.round(d.slamRadius * 1.12); if (d.range) d.range = Math.round(d.range * 1.08); } },
+  { id: 'frenzied', name: 'Frenzied', desc: '+15% speed, faster attacks', apply: (d) => { d.speed = Math.round(d.speed * 1.15);     for (const k of ['windup', 'chargeWindup', 'throwWindup', 'chargeCooldown', 'throwCooldown', 'ringCooldown', 'teleportCooldown', 'summonCooldown', 'novaCooldown']) if (d[k]) d[k] *= 0.85; } },
+  { id: 'thickhide', name: 'Thick-Hide', desc: '+25% health, hard to knock back', apply: (d) => { d.hp = Math.round(d.hp * 1.25); d.hpMul = (d.hpMul || 1) * 1.25; d.knockResist = Math.min(0.55, Math.max(d.knockResist, 0.45)); } },
   { id: 'volley', name: 'Storm-Caller', desc: 'Extra projectiles in every volley', archOK: ['ogre', 'lich'], apply: (d) => { if (d.throwBase) d.throwBase += 1; if (d.ringCount) d.ringCount += 2; } },
 ];
 const BOSS_WEAKNESSES = [
   { id: 'reversal', name: 'Reversal-Bane', desc: '+50% damage from reversal backswings', apply: (d) => { d.weakness = 'reversal'; } },
-  { id: 'brittle', name: 'Brittle Shell', desc: '-20% health', apply: (d) => { d.hp = Math.round(d.hp * 0.8); } },
-  { id: 'sluggish', name: 'Sluggish', desc: '-15% speed, slower attacks', apply: (d) => { d.speed = Math.round(d.speed * 0.85); for (const k of ['windup', 'chargeWindup', 'throwWindup', 'chargeCooldown', 'throwCooldown', 'ringCooldown', 'teleportCooldown', 'summonCooldown']) if (d[k]) d[k] *= 1.15; } },
+  { id: 'brittle', name: 'Brittle Shell', desc: '-20% health', apply: (d) => { d.hp = Math.round(d.hp * 0.8); d.hpMul = (d.hpMul || 1) * 0.8; } },
+  { id: 'sluggish', name: 'Sluggish', desc: '-15% speed, slower attacks', apply: (d) => { d.speed = Math.round(d.speed * 0.85); for (const k of ['windup', 'chargeWindup', 'throwWindup', 'chargeCooldown', 'throwCooldown', 'ringCooldown', 'teleportCooldown', 'summonCooldown', 'novaCooldown']) if (d[k]) d[k] *= 1.15; } },
   { id: 'hexed', name: 'Hexed', desc: 'magic abilities deal +50% damage to it', apply: (d) => { d.weakness = 'hexed'; } },
 ];
 
@@ -312,6 +316,7 @@ function buildWorldBoss(world) {
   if (b.color) def.color = b.color;
   if (b.hp) def.hp = b.hp;
   if (b.speed) def.speed = Math.round(def.speed * b.speed);
+  for (const k of ['novaRadius', 'novaWindup', 'novaCooldown', 'phaseRingOnNova']) if (b[k] !== undefined) def[k] = b[k];
   applyBossMods(def, b.arch, b.strength, b.weak);
   def.worldBoss = world.id;
   def.finalBoss = !!world.final;
@@ -342,7 +347,7 @@ export function makeBossDef(level, rng) {
     def.summonCooldown *= 0.8 + rng() * 0.4;
     def.ringCooldown *= 0.85 + rng() * 0.3;
   }
-  // HP grows in Game.spawnEnemyAt() with the story curve; endless adds a per-level multiplier.
+  // Total HP comes from Game.spawnEnemyAt() -> bossHpTargetForLevel(level), then def.hpMul.
   def.coins = Math.round(def.coins * (1 + 0.15 * (level - 1)));
   def.xp = Math.round(def.xp * (1 + 0.15 * (level - 1)));
   const fits = (s) => !s.archOK || s.archOK.includes(arch);
@@ -372,21 +377,30 @@ function pickAdds(rng, pool, count, kindsWanted = 0) {
   const bag = [];
   for (const c of pool) { const n = Math.max(1, Math.round(c.weight * 8)); for (let i = 0; i < n; i++) bag.push(c.type); }
   const kinds = Math.max(1, Math.min(pool.length, count, kindsWanted || Math.max(2, Math.round(count * 0.6))));
+  const rangedCap = Math.max(2, Math.min(6, Math.ceil(count * 0.28)));
   const rest = pool.slice();
+  let seedRanged = 0;
   for (let i = 0; i < kinds; i++) {
-    const total = rest.reduce((s, c) => s + c.weight, 0);
+    let candidates = rest.filter((c) => !(RANGED_TYPES.has(c.type) && seedRanged >= rangedCap));
+    if (!candidates.length) candidates = rest;
+    const total = candidates.reduce((s, c) => s + c.weight, 0);
     let roll = rng() * total;
-    let idx = 0;
-    for (let j = 0; j < rest.length; j++) { roll -= rest[j].weight; if (roll <= 0) { idx = j; break; } }
-    const c = rest.splice(idx, 1)[0];
+    let c = candidates[candidates.length - 1];
+    for (const cand of candidates) { roll -= cand.weight; if (roll <= 0) { c = cand; break; } }
+    rest.splice(rest.indexOf(c), 1);
     enemies[c.type] = 1;
+    if (RANGED_TYPES.has(c.type)) seedRanged++;
   }
   let left = count - kinds;
   const cap = Math.max(2, Math.round(count * 0.3));
   let guard = 0;
-  while (left > 0 && guard++ < 300) {
+  while (left > 0 && guard++ < 600) {
     const t = rpick(rng, bag);
     if (HEAVY_TYPES.has(t) && (enemies[t] || 0) >= cap) continue;
+    let ranged = 0;
+    for (const k of Object.keys(enemies)) if (RANGED_TYPES.has(k)) ranged += enemies[k];
+    if (RANGED_TYPES.has(t) && ranged >= rangedCap) continue;
+    if (SUMMONER_TYPES.has(t) && (enemies[t] || 0) >= 1) continue;
     enemies[t] = (enemies[t] || 0) + 1;
     left--;
   }
@@ -412,8 +426,7 @@ export function makeWaveDef(n, rng, opts = {}) {
     const pool = world.enemies.filter((e) => e.min <= 3);
     if (stage === WAVES_PER_LEVEL) {
       const bossDef = makeBossDef(level, rng);
-      // Aftermath bosses start near the final boss's power and grow each cycle.
-      bossDef.hp = Math.round(bossDef.hp * 2 * (1 + 0.1 * (over - 1)));
+      // Aftermath bosses use bossHpTargetForLevel(level): above the final story boss and growing each level.
       const enemies = pickAdds(rng, pool, Math.min(10, 4 + (over % 4)));
       return {
         ...base, name: bossDef.name, sub: `Endless Level ${level} · Weakness — ${bossDef.weakLabel}`,

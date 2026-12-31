@@ -103,6 +103,14 @@ export function gearModsFor(def, rarityId = 'common', lvl = 1) {
   return out;
 }
 
+/** True when rarity and gear level cannot improve this piece: every positive
+ *  mod is a fixed switch or count and the rest are penalties. */
+export function gearIsFixed(def) {
+  if (!def || !def.mods) return false;
+  const keys = Object.keys(def.mods);
+  return keys.length > 0 && keys.every((k) => GEAR_FIXED_KEYS.has(k) || !(def.mods[k] > 0));
+}
+
 /** Description of a piece of gear with rarity and level already worked into the numbers. */
 export function gearDesc(def, rarityId = 'common', lvl = 1) {
   return scaledDesc(def && def.desc, gearScale(rarityId, lvl));

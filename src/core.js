@@ -28,6 +28,8 @@ export function setPortraitMode(on) {
 
 /** A level is a group of waves. The shop opens only after the whole level. */
 export const WAVES_PER_LEVEL = 3;
+/** Time at the start of a wave before any foe can spawn. Matches the 2s wave banner. */
+export const WAVE_INTRO_TIME = 2.0;
 /** A world is a group of WORLD_LEVELS levels. Every world ends with a boss level. */
 export const WORLD_LEVELS = 3;
 /** Every BOSS_EVERY_LEVELS-th level ends with a boss wave (same as a world length). */
