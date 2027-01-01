@@ -4,7 +4,8 @@ import { fmtNum } from '../core.js';
  *  buys, so the costs are high (about 22-27 gold at the shop's 1/4 gold scale).
  *  Duplicates level them up. Every level makes the spell stronger: the numbers
  *  below mirror Game.updateSpells and the kill effects, so cards show the real
- *  effect of the level being offered. */
+ *  effect of the level being offered. Damage spells also scale gently with
+ *  spell power, hero level and weapon upgrades so they do not fall away late. */
 export const SPELLS = [
   { id: 'ember', name: 'Ember Spark', icon: '🔥', cost: 92 },
   { id: 'frost', name: 'Frost Halo', icon: '❄️', cost: 88 },
@@ -25,6 +26,7 @@ for (const s of SPELLS) SPELL_BY_ID[s.id] = s;
 const r1 = (n) => Math.round(n * 10) / 10;
 const secs = (n) => `${fmtNum(r1(n))}s`;
 const pct = (x) => `${Math.round(x * 100)}%`;
+const SCALE_NOTE = ' Damage also grows with spell power, hero level and weapon upgrades.';
 
 /** Real numbers of each spell at level L. Mirrors Game.updateSpells / kill effects. */
 export const SPELL_FX = {
@@ -65,17 +67,17 @@ export function spellEffectText(id, lvl) {
   const L = Math.max(1, Math.floor(lvl || 1));
   const f = spellFx(id, L);
   switch (id) {
-    case 'ember': return `Fires a homing spark at the nearest foe for ${fmtNum(r1(f.dmg))} damage every ${secs(f.cd)}.`;
+    case 'ember': return `Fires a homing spark at the nearest foe for ${fmtNum(r1(f.dmg))} base damage every ${secs(f.cd)}.${SCALE_NOTE}`;
     case 'frost': return `Slows foes within ${Math.round(f.range)} by ${pct(1 - f.slow)}.`;
-    case 'bolt': return `Zaps the nearest foe for ${fmtNum(r1(f.dmg))} damage, then arcs to ${f.arcs} more ${f.arcs === 1 ? 'foe' : 'foes'}. Cooldown ${secs(f.cd)}.`;
+    case 'bolt': return `Zaps the nearest foe for ${fmtNum(r1(f.dmg))} base damage, then arcs to ${f.arcs} more ${f.arcs === 1 ? 'foe' : 'foes'}. Cooldown ${secs(f.cd)}.${SCALE_NOTE}`;
     case 'ward': return `Builds ${f.charges} Ward ${f.charges === 1 ? 'charge that blocks' : 'charges that each block'} one hit. Recharges in ${secs(f.cd)}.`;
-    case 'pulse': return `Shockwave: ${fmtNum(r1(f.dmg))} damage within ${Math.round(f.range)} (60% to pillars). Parries nearby shots; heavy shots need Void Breaker. Cooldown ${secs(f.cd)}.`;
-    case 'aura': return `Deals ${fmtNum(r1(f.dmg))} damage every 0.55s to foes within ${Math.round(f.range)}.`;
+    case 'pulse': return `Shockwave: ${fmtNum(r1(f.dmg))} base damage within ${Math.round(f.range)} (60% to pillars). Parries nearby shots; heavy shots need Void Breaker. Cooldown ${secs(f.cd)}.${SCALE_NOTE}`;
+    case 'aura': return `Deals ${fmtNum(r1(f.dmg))} base damage every 0.55s to foes within ${Math.round(f.range)}.${SCALE_NOTE}`;
     case 'leech': return `Kills restore ${fmtNum(r1(f.heal))} HP.`;
-    case 'thorns': return `Foes that touch you take ${fmtNum(r1(f.dmg))} damage.`;
-    case 'meteor': return `Calls a star onto the thickest group: ${fmtNum(r1(f.dmg))} damage in a ${Math.round(f.range)} circle. Hits foes and pillars. Cooldown ${secs(f.cd)}.`;
-    case 'bloom': return `Slain foes burst for ${fmtNum(r1(f.dmg))} damage to foes within ${Math.round(f.range)}.`;
-    case 'bladestep': return `Your dash cuts every foe it passes through for ${fmtNum(r1(f.dmg))} damage.`;
+    case 'thorns': return `Foes that touch you take ${fmtNum(r1(f.dmg))} base damage.${SCALE_NOTE}`;
+    case 'meteor': return `Calls a star onto the thickest group: ${fmtNum(r1(f.dmg))} base damage in a ${Math.round(f.range)} circle. Hits foes and pillars. Cooldown ${secs(f.cd)}.${SCALE_NOTE}`;
+    case 'bloom': return `Slain foes burst for ${fmtNum(r1(f.dmg))} base damage to foes within ${Math.round(f.range)}.${SCALE_NOTE}`;
+    case 'bladestep': return `Your dash cuts every foe it passes through for ${fmtNum(r1(f.dmg))} base damage.${SCALE_NOTE}`;
     default: return '';
   }
 }

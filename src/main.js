@@ -687,20 +687,20 @@ const TIPS = [
   'Kills within 3s build a combo: +2.5% weapon damage per kill after the first, up to +20%. A body hit breaks it.',
   'Gold left in your purse earns 20% interest after every level, up to the cap.',
   'Weapon upgrade cards appear in the shop: +16% base damage per level, up to Lv 5.',
-  'New weapons come from the shop; chests can also offer them.',
+  'New weapons come from the shop.',
   'You keep your Embers when a run ends. Spend them at Camp for permanent upgrades.',
   'Your run saves at the start of each wave and in the shop. SAVE & QUIT mid-wave resumes from the start of that wave.',
   'Every world has its own foes and ends with its own boss. After the final boss you can continue the same run into Endless.',
   'Endless keeps your whole run going: same weapons, perks and gold, and the foes scale up from the end of the story.',
   'Mythic relics are the rarest tier: 10 unique relics, shown with a pink tag. Twin Wield lets you spin two weapons at once.',
   'Spell cards show the effect of the level you get. Higher levels make that spell stronger.',
-  'Skip a chest or perk pick for gold and you get about a third of the item value.',
+  'Skip a perk pick for gold and you get about a third of the item value.',
   'A weapon hit stops the wind-up of light foes. Heavy foes and bosses finish their attacks.',
   'Reinforced foes glow steel-blue. Their attacks cannot be interrupted. They appear from World 2 on.',
   'Click or tap a chip in the pause screen, or the weapon card in play, to see its stats.',
   'Clearing a level restores 20% of your max HP; healing bonuses apply.',
   'Perks are offered once per world: beat a world for three high-rarity picks. Other levels go straight to the shop.',
-  'Luck rises as you go. It improves shop and chest rarity, chest and power-up drops, and crit chance.',
+  'Luck rises as you go. It improves shop rarity, power-up drops, and crit chance.',
   "Parrying a shot restores 5% momentum. Duelist's Reflex adds damage and 4% more momentum.",
   'Crit chance is capped at 85%. Crit multiplier has no cap.',
 ];
@@ -1702,6 +1702,10 @@ function updateHud() {
     renderTitleMeta();
     ui.lastState = 'title';
     ui.lastWave = -1;
+    // The title branch swaps overlays itself, so invalidate the overlay cache.
+    // Without this, starting a run after a tutorial (state was 'playing' before
+    // the title) matches the old key and leaves the title overlay on screen.
+    ui.lastOverlayKey = '';
     return;
   }
 
@@ -2029,7 +2033,7 @@ function buildDetailHtml(kind, id) {
     const gi = g.gearInfo ? g.gearInfo(id) : { r: 'common', lvl: 1 };
     const rr = RARITY_BY_ID[gi.r] || RARITY_BY_ID.common;
     const slotName = def.kind === 'armor' ? `${SLOT_LABEL[def.slot] || 'Chest'} armor` : 'Item';
-    const luckNote = id === 'lucky_clover' ? '<p class="dt-desc">Luck raises card rarity, chest and power-up drops, and crit chance.</p>' : '';
+    const luckNote = id === 'lucky_clover' ? '<p class="dt-desc">Luck raises card rarity, power-up drops, and crit chance.</p>' : '';
     return head(def.icon, slotName.toUpperCase(), def.name, `${rr.name} · Lv ${gi.lvl} / ${GEAR_MAX_LEVEL}`)
       + `<p class="dt-desc">${gearDesc(def, gi.r, gi.lvl)}</p>${luckNote}`;
   }

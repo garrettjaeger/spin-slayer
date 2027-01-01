@@ -300,6 +300,7 @@ export class Renderer {
     drawWeapon(ctx, g);
     this.drawProjectiles(ctx);
     this.drawParticles(ctx);
+    this.drawImpacts(ctx);
     this.drawTexts(ctx);
     ctx.restore();
 
@@ -785,10 +786,76 @@ export class Renderer {
   drawDashes(ctx) {
     for (const d of this.game.dashes) {
       const a = clamp(d.life / d.maxLife, 0, 1);
+      const sp = Math.hypot(d.vx || 0, d.vy || 0);
       ctx.save();
-      ctx.globalAlpha = a * 0.35;
+      ctx.translate(d.x, d.y);
+      // Ghost silhouette of the hero.
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = a * a * 0.34;
       ctx.fillStyle = '#62e6ff';
-      ctx.beginPath(); ctx.arc(d.x, d.y, 16, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(0, 0, 17, 14, 0, 0, TAU); ctx.fill();
+      ctx.globalAlpha = a * 0.48;
+      ctx.fillStyle = '#d8fbff';
+      ctx.beginPath(); ctx.ellipse(0, -3, 9, 7, 0, 0, TAU); ctx.fill();
+      // Tapered speed ribbon behind the ghost.
+      if (sp > 1) {
+        ctx.rotate(Math.atan2(d.vy, d.vx));
+        const len = 24 + Math.min(34, sp * 0.075);
+        const lg = ctx.createLinearGradient(-len, 0, 0, 0);
+        lg.addColorStop(0, 'rgba(98,230,255,0)');
+        lg.addColorStop(0.55, 'rgba(120,238,255,0.42)');
+        lg.addColorStop(1, 'rgba(225,252,255,0.82)');
+        ctx.globalAlpha = a * 0.9;
+        ctx.fillStyle = lg;
+        ctx.beginPath();
+        ctx.moveTo(0, -13); ctx.quadraticCurveTo(-len * 0.45, -7, -len, 0); ctx.quadraticCurveTo(-len * 0.45, 7, 0, 13);
+        ctx.closePath(); ctx.fill();
+        // Bright edge streaks.
+        ctx.strokeStyle = 'rgba(226,252,255,0.8)'; ctx.lineCap = 'round';
+        for (let i = 0; i < 3; i++) {
+          const off = (i - 1) * 7;
+          ctx.globalAlpha = a * (0.62 - Math.abs(i - 1) * 0.12);
+          ctx.lineWidth = 2.2 - Math.abs(i - 1) * 0.4;
+          ctx.beginPath(); ctx.moveTo(-4, off * 0.7); ctx.lineTo(-len * (0.78 + i * 0.1), off); ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+  }
+
+  /** Short directional slash and impact flashes, drawn in world space. */
+  drawImpacts(ctx) {
+    for (const im of this.game.impacts || []) {
+      const k = clamp(im.life / im.maxLife, 0, 1);
+      const grow = 1 + (1 - k) * 0.38;
+      const R = im.size * grow;
+      ctx.save();
+      ctx.translate(im.x, im.y);
+      ctx.rotate(im.angle);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'round';
+      // Outer crescent.
+      ctx.globalAlpha = k * (im.heavy ? 0.92 : 0.78);
+      ctx.strokeStyle = im.color;
+      ctx.lineWidth = (im.heavy ? 7 : 4.5) * k + 1.4;
+      ctx.beginPath(); ctx.arc(0, 0, R * 0.55, -im.arc / 2, im.arc / 2); ctx.stroke();
+      // Hot white core.
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = (im.heavy ? 3 : 2) * k + 0.5;
+      ctx.beginPath(); ctx.arc(0, 0, R * 0.45, -im.arc * 0.36, im.arc * 0.36); ctx.stroke();
+      // Radial rays on heavy hits.
+      if (im.heavy && !lowFx()) {
+        ctx.strokeStyle = im.color;
+        ctx.lineWidth = 2.2 * k + 0.7;
+        ctx.globalAlpha = k * 0.7;
+        for (let i = 0; i < 3; i++) {
+          const ang = (i - 1) * im.arc * 0.33;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(ang) * R * 0.58, Math.sin(ang) * R * 0.58);
+          ctx.lineTo(Math.cos(ang) * R, Math.sin(ang) * R);
+          ctx.stroke();
+        }
+      }
       ctx.restore();
     }
   }
@@ -862,7 +929,15 @@ export class Renderer {
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.translate(e.x, e.y + bob);
-      ctx.scale(flip * scale * squash, scale / squash);
+      // Hit reaction: rock sideways and briefly squash along the blow.
+      if (e.hitTilt > 0.001) {
+        const ht = Math.min(0.32, e.hitTilt);
+        ctx.rotate(ht * Math.sin(e.hitTiltAng || 0) * 0.9);
+        const hs = ht * 0.9;
+        ctx.scale(flip * scale * squash * (1 - hs * 0.5), scale / squash * (1 + hs * 0.5));
+      } else {
+        ctx.scale(flip * scale * squash, scale / squash);
+      }
       const sprite = SPRITES[e.type] || SPRITES[e.def && e.def.sprite];
       if (sprite) this.drawEnemySprite(ctx, e, sprite, t);
       ctx.restore();
@@ -1041,7 +1116,28 @@ export class Renderer {
 
     ctx.globalAlpha = alpha;
     const look = (g.run && g.run.heroLook) || FALLBACK_LOOK;
-    const moveK = clamp(Math.hypot(p.vx, p.vy) / 225, 0, 1.4);
+    const moveK = clamp(p.moveK ?? Math.hypot(p.vx, p.vy) / 225, 0, 1.4);
+
+    // Dash space-warp: cyan aura and speed lines trailing behind the burst.
+    if (p.dashT > 0) {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.globalCompositeOperation = 'lighter';
+      const rg = ctx.createRadialGradient(0, 0, 4, 0, 0, 40);
+      rg.addColorStop(0, 'rgba(190,250,255,0.25)'); rg.addColorStop(0.6, 'rgba(98,230,255,0.14)'); rg.addColorStop(1, 'rgba(98,230,255,0)');
+      ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(0, 0, 40, 0, TAU); ctx.fill();
+      ctx.rotate(Math.atan2(p.dashY, p.dashX));
+      ctx.strokeStyle = '#c9f8ff'; ctx.lineCap = 'round';
+      for (let i = -2; i <= 2; i++) {
+        const off = i * 9;
+        const len = 22 + (2 - Math.abs(i)) * 7;
+        ctx.globalAlpha = 0.42 - Math.abs(i) * 0.05;
+        ctx.lineWidth = 2.2 - Math.abs(i) * 0.3;
+        ctx.beginPath(); ctx.moveTo(-20 - len * 0.35, off); ctx.lineTo(-20 - len, off); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     drawHeroCape(ctx, p, look, t, moveK);
     drawHero(ctx, p, look, t, moveK);
 

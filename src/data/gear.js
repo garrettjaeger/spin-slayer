@@ -10,16 +10,16 @@ export const ARMOR = [
   // CHEST
   { id: 'jerkin', name: 'Scout Jerkin', icon: '🦺', slot: 'chest', cost: 34, desc: '+{45} max HP, +{1} armor.', mods: { maxHp: 45, armor: 1 } },
   { id: 'cuirass', name: 'Iron Cuirass', icon: '🛡️', slot: 'chest', cost: 48, desc: '+{65} max HP, +{4} armor, −6% move speed.', mods: { maxHp: 65, armor: 4, moveMult: -0.06 } },
-  { id: 'thornmail', name: 'Thorn Mail', icon: '🌵', slot: 'chest', cost: 44, desc: '+{4} armor. Foes that touch you take {16} damage.', mods: { armor: 4, thorns: 16 } },
+  { id: 'thornmail', name: 'Thorn Mail', icon: '🌵', slot: 'chest', cost: 44, desc: '+{4} armor. Foes that touch you take {16} base damage.', mods: { armor: 4, thorns: 16 } },
   { id: 'stoneplate', name: 'Stone Plate', icon: '🪨', slot: 'chest', cost: 52, desc: '+{90} max HP, +{3} armor, −10% move speed.', mods: { maxHp: 90, armor: 3, moveMult: -0.1 } },
   { id: 'aegis_plate', name: 'Runic Plate', icon: '💠', slot: 'chest', cost: 50, desc: 'Start each wave with a Ward charge (blocks one hit). +{25} max HP.', mods: { maxHp: 25, startWard: 1 } },
   { id: 'bulwark', name: 'Bulwark Plate', icon: '🗿', slot: 'chest', cost: 46, desc: '+{5} armor. Healing received +{35}%.', mods: { armor: 5, healMult: 0.35 } },
-  { id: 'cinder_mail', name: 'Cinder Mail', icon: '🔥', slot: 'chest', cost: 50, desc: '+{35} max HP, +{5} armor. Weapon hits burn foes for {12} damage/s for 3s.', mods: { maxHp: 35, armor: 5, burn: 12 } },
-  { id: 'magma_core', name: 'Magma Core', icon: '🌋', slot: 'chest', cost: 54, desc: '+{30} max HP. When hit, burst for {26} damage and burn nearby foes for 8 damage/s for 3s (2s cooldown).', mods: { maxHp: 30, hurtNova: 1 } },
+  { id: 'cinder_mail', name: 'Cinder Mail', icon: '🔥', slot: 'chest', cost: 50, desc: '+{35} max HP, +{5} armor. Weapon hits burn foes for {10} base damage/s for 3s.', mods: { maxHp: 35, armor: 5, burn: 10 } },
+  { id: 'magma_core', name: 'Magma Core', icon: '🌋', slot: 'chest', cost: 54, desc: '+{30} max HP. When hit, burst for {26} base damage and burn nearby foes for 8 base damage/s for 3s (2s cooldown).', mods: { maxHp: 30, hurtNova: 1 } },
   // HEAD
   { id: 'cloak', name: 'Ghostweave Hood', icon: '🧥', slot: 'head', cost: 46, desc: '+{15}% move speed. 20% chance to dodge a hit.', mods: { moveMult: 0.15, dodge: 0.2 } },
   { id: 'robe', name: 'Rune Circlet', icon: '👑', slot: 'head', cost: 44, desc: '+{30} max HP. Spell damage +{45}%.', mods: { maxHp: 30, spellMult: 0.45 } },
-  { id: 'storm_vest', name: 'Storm Crown', icon: '⚡', slot: 'head', cost: 50, desc: '+{25} max HP, +{3} armor. Weapon hits send a lightning arc to 1 foe for {12} damage.', mods: { maxHp: 25, armor: 3, shock: 1, shockDmg: 12 } },
+  { id: 'storm_vest', name: 'Storm Crown', icon: '⚡', slot: 'head', cost: 50, desc: '+{25} max HP, +{3} armor. Weapon hits send a lightning arc to 1 foe for {10} base damage.', mods: { maxHp: 25, armor: 3, shock: 1, shockDmg: 10 } },
   { id: 'frost_plate', name: 'Frost Helm', icon: '❄️', slot: 'head', cost: 50, desc: '+{30} max HP, +{4} armor. Weapon hits slow foes by {25?70}% for 2.2s (max 70%).', mods: { maxHp: 30, armor: 4, chill: 0.25 } },
   { id: 'iron_helm', name: 'Iron Helm', icon: '⛑️', slot: 'head', cost: 40, desc: '+{45} max HP, +{3} armor.', mods: { maxHp: 45, armor: 3 } },
   // Strong crit piece: epic or legendary only, and the base roll is lower so
@@ -28,7 +28,7 @@ export const ARMOR = [
   // GLOVES
   { id: 'lucky_charm', name: 'Lucky Gloves', icon: '🍀', slot: 'gloves', cost: 42, desc: 'Luck +{2}. Move speed +{12}%. Gold gain +{10}%.', mods: { luck: 2, moveMult: 0.12, coinMult: 0.1 } },
   { id: 'grip_gloves', name: 'Iron Grip', icon: '🧤', slot: 'gloves', cost: 38, desc: 'Weapon damage +{8}%. Knockback +{20}%.', mods: { damageMult: 0.08, knockMult: 0.2 } },
-  { id: 'thorn_grips', name: 'Thorn Grips', icon: '🌵', slot: 'gloves', cost: 38, desc: '+{2} armor. Foes that touch you take {10} damage.', mods: { thorns: 10, armor: 2 } },
+  { id: 'thorn_grips', name: 'Thorn Grips', icon: '🌵', slot: 'gloves', cost: 38, desc: '+{2} armor. Foes that touch you take {10} base damage.', mods: { thorns: 10, armor: 2 } },
   { id: 'swift_gloves', name: 'Swift Mitts', icon: '💨', slot: 'gloves', cost: 38, desc: 'Move speed +{12}%. Pickup reach +{30}.', mods: { moveMult: 0.12, magnet: 30 } },
   // MYTHIC ARMOR: the tier above Legendary. Only the 10 Mythic relics exist in
   // this tier; they never scale by rarity, only by gear level. Never in normal rolls.
@@ -51,9 +51,9 @@ export const ITEMS = [
   { id: 'merchant_seal', name: "Merchant's Seal", icon: '🧾', cost: 40, desc: '+1 free shop reroll each shop visit. Shop prices −8%.', mods: { freeRerolls: 1, shopMult: -0.08 } },
   { id: 'duelist_glove', name: "Duelist's Glove", icon: '🥊', cost: 32, desc: 'Your first weapon hit after a dash is always a crit.', mods: { dashCrit: 1 }, minRarity: 'rare' },
   { id: 'pommel', name: 'Weighted Links', icon: '📍', cost: 34, desc: 'Chain hits deal {30}% weapon damage.', mods: { hiltDamage: 0.3 }, minRarity: 'rare' },
-  { id: 'ember_flask', name: 'Ember Flask', icon: '🔥', cost: 36, desc: 'Weapon hits deal +{35}% damage to burning foes.', mods: { burnBonus: 0.35 } },
+  { id: 'ember_flask', name: 'Ember Flask', icon: '🔥', cost: 36, desc: 'Weapon hits deal +{25}% damage to burning foes.', mods: { burnBonus: 0.25 } },
   { id: 'frost_prism', name: 'Frost Prism', icon: '❄️', cost: 36, desc: '+{25}% damage to slowed foes.', mods: { chillBonus: 0.25 } },
-  { id: 'storm_coil', name: 'Storm Coil', icon: '⚡', cost: 38, desc: 'Lightning arcs reach {40}% farther and deal +{8} damage.', mods: { shockRange: 0.4, shockDmg: 8 } },
+  { id: 'storm_coil', name: 'Storm Coil', icon: '⚡', cost: 38, desc: 'Lightning arcs reach {40}% farther and deal +{6} base damage.', mods: { shockRange: 0.4, shockDmg: 6 } },
   { id: 'hunter_mark', name: "Hunter's Mark", icon: '🎯', cost: 38, desc: 'Weapon hits deal +{35}% damage to foes below 30% HP.', mods: { execute: 0.35 } },
   { id: 'lucky_clover', name: 'Lucky Clover', icon: '🍀', cost: 34, desc: 'Luck +{2}.', mods: { luck: 2 }, minRarity: 'rare' },
   { id: 'windchaser', name: 'Windchaser', icon: '🌬️', cost: 34, desc: 'After a dash: +{20}% max swing speed for 2.5s.', mods: { dashBoost: 0.2 } },
@@ -111,7 +111,7 @@ export function gearIsFixed(def) {
   return keys.length > 0 && keys.every((k) => GEAR_FIXED_KEYS.has(k) || !(def.mods[k] > 0));
 }
 
-/** Description of a piece of gear with rarity and level already worked into the numbers. */
+/** Description of a piece of gear with rarity and gear level already worked into the numbers. */
 export function gearDesc(def, rarityId = 'common', lvl = 1) {
   return scaledDesc(def && def.desc, gearScale(rarityId, lvl));
 }
