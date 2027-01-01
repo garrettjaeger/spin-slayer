@@ -5,6 +5,7 @@ import { RARITY_BY_ID, fmtNum } from '../core.js';
 /* baseLength is the chain from the hand grip to the head. The arm (ARM_LEN) */
 /* adds to it, so reach from the hero center = ARM_LEN + baseLength.        */
 /* perk and crit stats. Buying the same weapon again levels it up.      */
+/* desc = detail-panel flavor line; perk = compact card effect.         */
 /* ------------------------------------------------------------------ */
 
 export const WEAPON_LEVEL_STEP = 0.16; // +16% base damage per weapon level
@@ -12,13 +13,14 @@ export const WEAPON_MAX_LEVEL = 5;
 
 export const WEAPONS = {
   mace: {
-    id: 'mace', name: 'Whirl Mace', short: 'MACE', tag: 'Chain · fast spin', icon: '☄️',
+    id: 'mace', name: 'Whirl Mace', short: 'MACE', tag: 'Chain · fast spin-up', icon: '☄️',
     baseDamage: 17, baseLength: 76, headRadius: 19, maxOmega: 12.5, baseOmega: 4.8, spinUp: 5.4,
     hitCooldown: 0.27, knockback: 250, bendK: 58, bendC: 3.4, bendMax: 0.5,
     critChance: 0.05, critMult: 1.8,
     chainA: '#ffcf7a', chainB: '#ff7a59', color: '#ffd166', cost: 44,
-    desc: 'A spiked ball on a chain. Fast spin and wide sweeps.',
-    perk: 'Fast wind-up. +5% crit chance and crits ×1.8.',
+    desc: 'A spiked ball on a chain. Wide sweeps.',
+    perk: 'Fast spin-up. Crit chance +5%; crit multiplier ×1.8.',
+    compare: 'Fast spin-up, wide sweeps.',
   },
   axe: {
     id: 'axe', name: 'Stiff Axe', short: 'AXE', tag: 'Chain · heavy hits', icon: '🪓',
@@ -26,8 +28,9 @@ export const WEAPONS = {
     hitCooldown: 0.34, knockback: 440, bendK: 96, bendC: 6.2, bendMax: 0.26,
     critChance: 0.1, critMult: 2.1,
     chainA: '#e3a05c', chainB: '#a56636', color: '#ff6b6b', cost: 56,
-    desc: 'A heavy axe head on a sturdy chain. Slow to wind up, then it hits like an anvil.',
-    perk: 'Heavy hits with high knockback: +10% crit chance and crits ×2.1.',
+    desc: 'A heavy axe head on a sturdy chain. Hits like an anvil.',
+    perk: 'Slow spin-up, heavy hits and high knockback. Crit chance +10%; crit multiplier ×2.1.',
+    compare: 'Heavy hits, high knockback.',
   },
   pickaxe: {
     id: 'pickaxe', name: 'Quarry Pick', short: 'PICKAXE', tag: 'Chain · breaks stone', icon: '⛏️',
@@ -36,16 +39,18 @@ export const WEAPONS = {
     bonusVs: { golem: 2.2, pillar: 2.6 }, critChance: 0.22, critMult: 2.4,
     chainA: '#c8d4f0', chainB: '#7c8bb5', color: '#ffb347', cost: 60,
     desc: 'A heavy pick on a chain, made for stone and critical hits.',
-    perk: '×2.2 damage to golems and ×2.6 to pillars. +22% crit chance and crits ×2.4.',
+    perk: '×2.2 damage to Golems; ×2.6 to pillars. Crit chance +22%; crit multiplier ×2.4.',
+    compare: '×2.2 Golems, ×2.6 pillars.',
   },
   clackers: {
-    id: 'clackers', name: 'Clacker Balls', short: 'CLACKERS', tag: 'Chain · hits both ways', icon: '🔵',
+    id: 'clackers', name: 'Clacker Balls', short: 'CLACKERS', tag: 'Chain · twin heads', icon: '🔵',
     baseDamage: 10, baseLength: 60, headRadius: 14, maxOmega: 13.6, baseOmega: 5.2, spinUp: 4.6,
     hitCooldown: 0.25, knockback: 170, bendK: 64, bendC: 3.0, bendMax: 0.55,
     dualHead: true, headDamageMult: 0.62, critChance: 0.08, critMult: 1.7,
     chainA: '#9ef3ff', chainB: '#5aa6ff', color: '#7dffb2', cost: 56,
-    desc: 'Two heavy balls on one grip. They spin in opposite directions.',
-    perk: 'Both heads hit on their own cooldown, each for 62% damage and from opposite sides. +8% crit chance and crits ×1.7.',
+    desc: 'Two heavy balls on one grip, spinning in opposite directions.',
+    perk: 'Two heads hit separately from opposite sides; the second head deals 62% damage. Crit chance +8%; crit multiplier ×1.7.',
+    compare: 'Two heads; second head 62% damage.',
   },
   mallet: {
     id: 'mallet', name: 'Rumble Mallet', short: 'MALLET', tag: 'Chain · shock rings', icon: '🔨',
@@ -55,11 +60,12 @@ export const WEAPONS = {
     chainA: '#ffc078', chainB: '#ff5a3c', color: '#ff9f43', cost: 64,
     // At INFERNO each hit releases a shock ring (cooldown in seconds, radius, damage as a share of the hit).
     quakeRing: { cd: 1.5, radius: 118, mult: 0.65, knock: 260 },
-    desc: 'A stone mallet on a chain. Slow to wind up, then it hits like a falling wall.',
-    perk: 'At INFERNO (68%+ momentum), hits release a shock ring for 65% damage to nearby foes.',
+    desc: 'A stone mallet on a chain. Slow spin-up; hits like a falling wall.',
+    perk: 'At INFERNO (68%+ momentum), hits release a shock ring for 65% damage to nearby foes (1.5s cooldown).',
+    compare: 'INFERNO hits: 65% shock ring.',
   },
   glaive: {
-    id: 'glaive', name: 'Duskfang Glaive', short: 'GLAIVE', tag: 'Chain · flying crescents', icon: '🌙',
+    id: 'glaive', name: 'Duskfang Glaive', short: 'GLAIVE', tag: 'Chain · crescent waves', icon: '🌙',
     baseDamage: 18, baseLength: 95, headRadius: 17, maxOmega: 11.4, baseOmega: 4.4, spinUp: 5.2,
     hitCooldown: 0.28, knockback: 230, bendK: 66, bendC: 3.6, bendMax: 0.46,
     critChance: 0.12, critMult: 2.0,
@@ -67,7 +73,8 @@ export const WEAPONS = {
     // From 50% momentum, hits launch a crescent wave that cuts through several foes.
     wave: { minSpin: 0.5, cd: 0.75, mult: 0.5, speed: 560, life: 0.85, pierce: 4, knock: 170 },
     desc: 'A long crescent blade on a chain with huge reach.',
-    perk: 'At 50%+ momentum, hits launch a crescent wave: 50% damage, pierces 4 foes.',
+    perk: 'At 50%+ momentum, hits launch a crescent wave for 50% damage that pierces 4 foes (0.75s cooldown).',
+    compare: '50%+ momentum: crescent wave, pierces 4.',
   },
   sword: {
     id: 'sword', name: 'Widecleave', short: 'SWORD', tag: 'Chain · wide blade', icon: '🗡️',
@@ -81,8 +88,9 @@ export const WEAPONS = {
     // of the length where the edge starts, `nodes` is how many hit points cover it.
     blade: { from: 0.28, nodes: 7 },
     chainA: '#dfe7ff', chainB: '#7f95d6', color: '#9fd0ff', cost: 60,
-    desc: 'A huge blade on a chain. Its sweep covers most of the inner arena.',
-    perk: 'The whole blade hits, not just the tip. Each hit deals little damage.',
+    desc: 'A huge blade on a chain.',
+    perk: 'The whole edge hits, not just the tip. Very long reach.',
+    compare: 'Whole edge hits; very long reach.',
   },
 };
 
@@ -92,7 +100,12 @@ export function weaponBaseFor(W, rarityId = 'common', lvl = 1) {
   return Math.round(W.baseDamage * (1 + WEAPON_LEVEL_STEP * ((lvl || 1) - 1)) * r.eff * 100) / 100;
 }
 
-/** Weapon description with its real base damage. */
+/** Compact effect text for shop, chest and replace cards, with real base damage. */
 export function weaponDesc(W, rarityId = 'common', lvl = 1) {
-  return `${W.desc} ${W.perk} Base damage: ${fmtNum(weaponBaseFor(W, rarityId, lvl))}.`;
+  return `${W.perk} Base damage: ${fmtNum(weaponBaseFor(W, rarityId, lvl))}.`;
+}
+
+/** Compact stat line for compare cards in replace dialogs. */
+export function weaponCompareDesc(W, rarityId = 'common', lvl = 1) {
+  return `Base damage ${fmtNum(weaponBaseFor(W, rarityId, lvl))}. Crit ${fmtNum((W.critChance || 0) * 100)}% ×${fmtNum(W.critMult || 1.75)}. ${W.compare || ''}`.trim();
 }

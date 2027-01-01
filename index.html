@@ -15,7 +15,7 @@
       <div id="viewport">
         <div id="frame">
           <canvas id="game" aria-label="Spin Slayer game arena"></canvas>
-          <div id="fps" class="fps-badge" title="Frames per second">60 FPS</div>
+          <div id="fps" class="fps-badge hidden" title="Frames per second">60 FPS</div>
 
           <!-- Top HUD -->
           <div id="hud" class="hud">
@@ -36,7 +36,7 @@
             </div>
 
             <div class="hud-right">
-              <div class="stat-pill coin-pill" title="Coins"><span class="pill-icon">🪙</span><b id="coinCount">0</b></div>
+              <div class="stat-pill coin-pill" title="Gold"><span class="pill-icon">🪙</span><b id="coinCount">0</b></div>
               <div class="stat-pill kill-pill" title="Kills"><span class="pill-icon">☠</span><b id="killCount">0</b></div>
               <button class="icon-btn js-fullscreen fs-hud" id="btnFull" type="button" title="Full screen" aria-label="Toggle full screen">
                 <svg class="fs-enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -68,7 +68,7 @@
           <!-- Bottom HUD -->
           <div id="bottomHud" class="bottom-hud">
             <div class="weapon-switch" id="weaponSwitch">
-              <button type="button" class="weapon-chip static" id="weaponCard" title="Tap to see your weapon's stats. Buy new weapons at the smithy.">
+              <button type="button" class="weapon-chip static" id="weaponCard" title="Click or tap for weapon stats. Buy new weapons in the shop.">
                 <span class="w-icon w-emoji" id="weaponIcon">🔨</span>
                 <span class="w-info"><b id="weaponName">Whirl Mace</b><i id="weaponPerk">Chain · fast spin</i></span>
               </button>
@@ -85,7 +85,7 @@
                 <div class="mom-fill" id="momFill"></div>
                 <div class="mom-ticks"><i></i><i></i><i></i><i></i></div>
               </div>
-              <div class="mom-foot"><span id="momHint">Spins by itself · switch direction</span><span id="momPct">0%</span></div>
+              <div class="mom-foot"><span id="momHint">Spin builds momentum · ↻</span><span id="momPct">0%</span></div>
             </div>
 
             <div class="status-panel">
@@ -105,11 +105,11 @@
                 <span class="logo-top">SPIN</span>
                 <span class="logo-bottom">SLAYER</span>
               </h1>
-              <p class="tagline">Spin. Switch. Smash the horde.</p>
-              <p class="title-desc">A roguelite arena brawler with spinning chain weapons, random shops and six worlds to conquer. Your Embers carry over.</p>
+              <p class="tagline">Spin. Switch. Slay.</p>
+              <p class="title-desc">An arena brawler with spinning chain weapons, a new shop after every level, and six worlds to conquer. Embers carry over between runs.</p>
               <div class="title-meta">
                 <span class="title-embers" id="titleEmbers">🔥 0 Embers</span>
-                <span class="title-best" id="titleBest">Best wave: 0 · Best score: 0 · Runs: 0</span>
+                <span class="title-best" id="titleBest">Best score — · Furthest level — · Runs 0</span>
                 <span class="title-save hidden" id="titleSaveInfo"></span>
               </div>
               <div class="title-actions">
@@ -138,22 +138,22 @@
               </div>
               <div class="controls-card keyboard-only">
                 <div class="control"><span class="ck"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>Move</span></div>
-                <div class="control"><span class="ck"><kbd>L-CLICK</kbd><kbd>J</kbd></span><span>Switch spin clockwise</span></div>
-                <div class="control"><span class="ck"><kbd>R-CLICK</kbd><kbd>L</kbd></span><span>Switch spin counter-clockwise</span></div>
+                <div class="control"><span class="ck"><kbd>LEFT CLICK</kbd><kbd>J</kbd></span><span>Spin clockwise</span></div>
+                <div class="control"><span class="ck"><kbd>RIGHT CLICK</kbd><kbd>L</kbd></span><span>Spin counter-clockwise</span></div>
                 <div class="control"><span class="ck"><kbd>SPACE</kbd></span><span>Dash (dodges hits)</span></div>
                 <div class="control"><span class="ck"><kbd>ESC</kbd></span><span>Pause</span></div>
               </div>
               <div class="controls-card touch-only">
                 <div class="control"><span class="ck"><kbd>LEFT THUMB</kbd></span><span>Drag to move</span></div>
                 <div class="control"><span class="ck"><kbd>SWITCH SPIN</kbd></span><span>Switch spin direction</span></div>
-                <div class="control"><span class="ck"><kbd>DASH</kbd></span><span>Dodge through hits</span></div>
+                <div class="control"><span class="ck"><kbd>DASH</kbd></span><span>Dash through hits (dodges damage)</span></div>
               </div>
             </div>
             <div id="tutorialPrompt" class="overlay ng-overlay hidden">
               <div class="modal-panel ng-panel">
                 <div class="eyebrow gold">FIRST TIME IN THE PIT?</div>
                 <h2>LEARN TO SPIN?</h2>
-                <p class="modal-tip">A short guided run teaches move, switch spin, reverse, smash and dash. You can also start it later from the TUTORIAL button.</p>
+                <p class="modal-tip">A short guided run teaches you to move, spin, reverse, smash and dash. You can replay it from TUTORIAL on the title screen.</p>
                 <div class="modal-actions">
                   <button id="btnTutYes" class="btn btn-primary" type="button"><span>PLAY TUTORIAL</span><kbd class="kb-only">ENTER</kbd></button>
                   <button id="btnTutNo" class="btn btn-ghost" type="button"><span>SKIP</span></button>
@@ -171,7 +171,7 @@
                 </div>
               </div>
             </div>
-            <div class="title-version" id="titleVersion">v1.28 · KEYBOARD + MOUSE</div>
+            <div class="title-version" id="titleVersion"></div>
           </div>
 
           <!-- Camp overlay: permanent upgrades bought with Embers -->
@@ -185,14 +185,13 @@
                 </div>
                 <div class="shop-head-right">
                   <div class="shop-purse">🔥 <b id="campEmbers">0</b> Embers</div>
-                  <div class="shop-hp" id="campBest">Best wave: 0 · Best score: 0 · Runs: 0</div>
                 </div>
               </div>
               <div id="campGrid" class="camp-tree"></div>
               <div class="shop-foot">
                 <div class="shop-foot-note">Earn Embers by playing runs.</div>
                 <div class="shop-foot-actions">
-                  <button id="btnMoney" class="btn btn-ghost btn-debug" type="button" title="Debug: when ON, gold is never spent">🧪 Infinite Money: OFF</button>
+                  <button id="btnMoney" class="btn btn-ghost btn-debug hidden" type="button" title="Debug: free shop, unranked">Practice: free shop OFF (unranked)</button>
                   <button id="btnCampBack" class="btn btn-primary" type="button"><span>BACK</span></button>
                 </div>
               </div>
@@ -209,7 +208,7 @@
                   <h2>TOP SCORES</h2>
                 </div>
                 <div class="shop-head-right">
-                  <div class="shop-hp" id="scoresBest">Best score: 0 · Best wave: 0 · Runs: 0</div>
+                  <div class="shop-hp" id="scoresBest">Best score — · Furthest level — · Wins 0</div>
                 </div>
               </div>
               <div id="scoresList" class="scores-list"></div>
@@ -229,7 +228,8 @@
               <div class="shop-head">
                 <div>
                   <div class="eyebrow gold" id="shopEyebrow">LEVEL 1 CLEAR · SHOP</div>
-                  <h2>THE WAYFARER'S SMITHY</h2>
+                  <h2>THE WAYFARER'S SHOP</h2>
+                  <div class="shop-world-sub hidden" id="shopWorldSub"></div>
                 </div>
                 <div class="shop-head-right">
                   <div class="shop-purse">🪙 <b id="shopCoins">0</b></div>
@@ -298,7 +298,7 @@
               <button class="icon-btn modal-full js-fullscreen" type="button" title="Full screen" aria-label="Toggle full screen"><svg class="fs-enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="fs-exit" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
               <div class="eyebrow gold">LEVEL COMPLETE</div>
               <h2 class="lc-title" id="lcLevel">LEVEL 1</h2>
-              <p class="lc-sub">The horde is dust. Clear under par time for a speed bonus:</p>
+              <p class="lc-sub">The horde is dust. Beat par time for a speed bonus:</p>
               <div class="lc-rows">
                 <div class="lc-row"><span>Interest on gold carried</span><b id="lcInterest">+0 🪙</b></div>
                 <div class="lc-row"><span id="lcSpeedLabel">Speed bonus</span><b id="lcSpeedBonus">+0 🪙</b></div>
@@ -337,11 +337,12 @@
                 <svg class="fs-enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 <svg class="fs-exit" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
               </button>
+              <p class="modal-tip pause-save-hint">SAVE &amp; QUIT resumes from the start of this wave.</p>
               <div class="modal-actions">
                 <button id="btnQualityPause" class="btn btn-ghost btn-quality" type="button" title="Graphics quality">🎨 QUALITY: AUTO</button>
-                <button id="btnPauseMoney" class="btn btn-ghost btn-debug" type="button" title="Debug: when ON, gold is never spent">🧪 Infinite Money: OFF</button>
+                <button id="btnPauseMoney" class="btn btn-ghost btn-debug hidden" type="button" title="Debug: free shop, unranked">Practice: free shop OFF (unranked)</button>
                 <button id="btnResume" class="btn btn-primary"><span>RESUME</span><kbd>ESC</kbd></button>
-                <button id="btnQuit" class="btn btn-ghost"><span>SAVE &amp; QUIT</span></button>
+                <button id="btnQuit" class="btn btn-ghost" title="SAVE &amp; QUIT resumes from the start of this wave."><span>SAVE &amp; QUIT</span></button>
               </div>
             </div>
           </div>
@@ -354,9 +355,9 @@
               <h2>CHAMPION!</h2>
               <p class="modal-tip" id="victorySub">You beat the final world.</p>
               <div class="stat-grid" id="victoryStats"></div>
-              <div class="victory-unlocks">
+              <div class="victory-unlocks" id="victoryUnlocks">
                 <div class="vu-title">PERMANENT UNLOCKS</div>
-                <div class="vu-row"><b>♾ Endless Aftermath</b><span>Continue this same run past the final boss: keep every weapon, perk, spell, item and all your gold. Each new level keeps the difficulty climbing from the end of the story.</span></div>
+                <div class="vu-row"><b>♾ Endless</b><span>Keep your whole run and all your gold. Difficulty keeps climbing past the final boss.</span></div>
                 <div class="vu-row"><b>Champion's Mark</b><span>Every future run starts with +15% max HP and +10% weapon damage.</span></div>
               </div>
               <div class="modal-actions">
@@ -380,7 +381,7 @@
               <button class="icon-btn modal-full js-fullscreen" type="button" title="Full screen" aria-label="Toggle full screen"><svg class="fs-enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="fs-exit" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
               <div class="eyebrow red">THE HORDE WINS THIS ROUND</div>
               <h2>YOU FELL</h2>
-              <p class="modal-tip" id="gameoverTip">Even the floppiest heroes need a second wind.</p>
+              <p class="modal-tip" id="gameoverTip">Even heroes need a second wind.</p>
               <div class="stat-grid" id="gameoverStats"></div>
               <div class="hs-newbest hidden" id="gameoverBest">★ NEW BEST SCORE!</div>
               <div class="hs-board hidden" id="gameoverScores"></div>

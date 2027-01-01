@@ -3,10 +3,11 @@ import '@fontsource/nunito/700.css';
 import '@fontsource/nunito/800.css';
 import '@fontsource/nunito/900.css';
 import './style.css';
+import pkg from '../package.json';
 import { Game } from './game.js';
 import { Renderer, setFxTier } from './render.js';
 import { Sfx } from './audio.js';
-import { VIEW_W, VIEW_H, FIELD as FIELD_REF, WEAPONS, SPELLS, ARMOR, ITEMS, PERKS, PERK_BY_ID, GEAR_BY_ID, META_UPGRADES, META_BRANCHES, META_BY_ID, RARITY_BY_ID, WAVES_PER_LEVEL, WORLD_LEVELS, STORY_LEVELS, worldForLevel, levelInWorld, WEAPON_MAX_LEVEL, WEAPON_LEVEL_STEP, metaReqOk, RARITIES, fmtNum, scaledDesc, spellEffectText, ARM_LEN, gearDesc, gearModsFor, weaponDesc, weaponBaseFor, GOLD_SCALE, goldFloor, INTEREST_CAP, setPortraitMode, BASE_ITEM_SLOTS, MAX_ITEM_SLOTS, GEAR_MAX_LEVEL } from './config.js';
+import { VIEW_W, VIEW_H, FIELD as FIELD_REF, WEAPONS, SPELLS, ARMOR, ITEMS, PERKS, PERK_BY_ID, GEAR_BY_ID, META_UPGRADES, META_BRANCHES, META_BY_ID, RARITY_BY_ID, WAVES_PER_LEVEL, WORLD_LEVELS, STORY_LEVELS, worldForLevel, levelInWorld, WEAPON_MAX_LEVEL, WEAPON_LEVEL_STEP, metaReqOk, RARITIES, fmtNum, scaledDesc, spellEffectText, ARM_LEN, gearDesc, gearModsFor, weaponDesc, weaponCompareDesc, weaponBaseFor, GOLD_SCALE, goldFloor, INTEREST_CAP, setPortraitMode, BASE_ITEM_SLOTS, MAX_ITEM_SLOTS, GEAR_MAX_LEVEL, bossBarLine } from './config.js';
 import { clamp, niceTime } from './utils.js';
 import { iconHtml } from './icons.js';
 
@@ -26,8 +27,14 @@ document.body.classList.toggle('touch', touchMode);
 
 const game = new Game(audio);
 const renderer = new Renderer(canvas, game);
+// Debug tools (`?debug`): FPS badge and the practice toggle. Hidden in normal play.
+const DEBUG = new URLSearchParams(location.search).has('debug');
+const VERSION = `v${pkg.version.replace(/\.0$/, '')}`;
 const titleVersion = $('titleVersion');
-if (titleVersion) titleVersion.textContent = touchMode ? 'v1.28 · TOUCH' : 'v1.28 · KEYBOARD + MOUSE';
+function syncTitleVersion() {
+  if (titleVersion) titleVersion.textContent = `${VERSION} · ${touchMode ? 'TOUCH' : 'KEYBOARD + MOUSE'}`;
+}
+syncTitleVersion();
 
 /* ------------------------------------------------------------------ */
 /* Graphics quality: Auto / High / Low + adaptive resolution            */
@@ -349,7 +356,7 @@ function enableTouchMode() {
   if (touchMode) return;
   touchMode = true;
   document.body.classList.add('touch');
-  if (titleVersion) titleVersion.textContent = 'v1.28 · TOUCH';
+  syncTitleVersion();
   if (qualityMode === 'auto' && qualityStep < 5) qualityStep = 5;
   resetPerfWatch(2.5);
   applyQuality();
@@ -550,6 +557,8 @@ const ui = {
   bannerTimeout: null,
   tipIndex: 0,
   alertHold: null,
+  noticeStrip: null,
+  lastNoticeObj: null,
   lastTitleSave: null,
   guideKey: '',
   saveT: 0,
@@ -568,7 +577,7 @@ const el = {
   momFill: $('momFill'), momTrack: $('momFill').parentElement, momPct: $('momPct'), momTier: $('momTier'), momMult: $('momMult'), momSpeed: $('momSpeed'), momHint: $('momHint'), spinAlert: $('spinAlert'), fps: $('fps'),
   buffRow: $('buffRow'), dashChip: $('dashChip'), dashFill: $('dashFill'),
   banner: $('waveBanner'), wbSmall: $('wbSmall'), wbTitle: $('wbTitle'), wbSub: $('wbSub'),
-  shopOverlay: $('shopOverlay'), shopCoins: $('shopCoins'), shopHp: $('shopHp'), shopInterest: $('shopInterest'), shopGrid: $('shopGrid'), shopNote: $('shopNote'), shopLoadout: $('shopLoadout'), btnNextWave: $('btnNextWave'), btnNextLabel: $('btnNextLabel'), btnReroll: $('btnReroll'), rerollLabel: $('rerollLabel'), shopEyebrow: $('shopEyebrow'),
+  shopOverlay: $('shopOverlay'), shopCoins: $('shopCoins'), shopHp: $('shopHp'), shopInterest: $('shopInterest'), shopGrid: $('shopGrid'), shopNote: $('shopNote'), shopLoadout: $('shopLoadout'), shopWorldSub: $('shopWorldSub'), btnNextWave: $('btnNextWave'), btnNextLabel: $('btnNextLabel'), btnReroll: $('btnReroll'), rerollLabel: $('rerollLabel'), shopEyebrow: $('shopEyebrow'),
   chestOverlay: $('chestOverlay'), chestIcon: $('chestIcon'), chestName: $('chestName'), chestRarity: $('chestRarity'), chestDesc: $('chestDesc'), chestTag: $('chestTag'), chestEyebrow: $('chestEyebrow'), chestCompare: $('chestCompare'), btnChestYes: $('btnChestYes'), btnChestAlt: $('btnChestAlt'), chestAltLabel: $('chestAltLabel'),
   levelClearOverlay: $('levelClearOverlay'), lcLevel: $('lcLevel'), lcInterest: $('lcInterest'), lcSpeedLabel: $('lcSpeedLabel'), lcSpeedBonus: $('lcSpeedBonus'),
   detailOverlay: $('detailOverlay'), detailBody: $('detailBody'),
@@ -582,11 +591,11 @@ const el = {
   btnStew: $('btnStew'), stewLabel: $('stewLabel'),
   gameoverTip: $('gameoverTip'), gameoverStats: $('gameoverStats'),
   titleOverlay: $('titleOverlay'),
-  campOverlay: $('campOverlay'), campGrid: $('campGrid'), campEmbers: $('campEmbers'), campBest: $('campBest'),
+  campOverlay: $('campOverlay'), campGrid: $('campGrid'), campEmbers: $('campEmbers'),
   scoresOverlay: $('scoresOverlay'), scoresList: $('scoresList'), scoresBest: $('scoresBest'),
   titleEmbers: $('titleEmbers'), titleBest: $('titleBest'), titleSaveInfo: $('titleSaveInfo'), btnContinue: $('btnContinue'), btnStart: $('btnStart'), btnStartLabel: $('btnStartLabel'), newGameConfirm: $('newGameConfirm'),
   gameoverBest: $('gameoverBest'), gameoverScores: $('gameoverScores'),
-  victoryEyebrow: $('victoryEyebrow'), victorySub: $('victorySub'), victoryStats: $('victoryStats'),
+  victoryEyebrow: $('victoryEyebrow'), victorySub: $('victorySub'), victoryStats: $('victoryStats'), victoryUnlocks: $('victoryUnlocks'),
   guideBox: $('guideBox'), guideStep: $('guideStep'), guideText: $('guideText'), btnGuideSkip: $('btnGuideSkip'), btnGuideDone: $('btnGuideDone'),
   btnTutorial: $('btnTutorial'), tutorialPrompt: $('tutorialPrompt'),
   weaponCard: $('weaponCard'), weaponIcon: $('weaponIcon'), weaponName: $('weaponName'), weaponPerk: $('weaponPerk'),
@@ -594,6 +603,12 @@ const el = {
 };
 elReady = true;
 syncQualityUi();
+if (DEBUG) {
+  for (const id of ['fps', 'btnMoney', 'btnPauseMoney']) {
+    const node = $(id);
+    if (node) node.classList.remove('hidden');
+  }
+}
 
 const OVERLAY_IDS = {
   title: 'titleOverlay', shop: 'shopOverlay', reward: 'rewardOverlay', levelclear: 'levelClearOverlay', paused: 'pauseOverlay', chest: 'chestOverlay', gameover: 'gameoverOverlay', victory: 'victoryOverlay',
@@ -601,12 +616,12 @@ const OVERLAY_IDS = {
 
 // Tutorial guide text, one entry per step (index 6 = finished card).
 const TUTORIAL_STEPS = [
-  { text: 'Move with WASD or the arrow keys.', touch: 'Drag the left thumb pad to move around.' },
+  { text: 'Move with WASD or the arrow keys. Move a little to continue.', touch: 'Drag the left thumb pad to move. Move a little to continue.' },
   { text: 'Your weapon spins by itself. Momentum builds as it spins, and higher momentum means stronger hits.', touch: 'Your weapon spins by itself. Momentum builds as it spins, and higher momentum means stronger hits.' },
-  { text: 'Press L or RIGHT CLICK after a swing to switch spin direction. A real REVERSAL boosts damage and keeps most momentum. Try it now.', touch: 'Tap SWITCH SPIN after a swing to make a REVERSAL. A reversal boosts damage and keeps most of your momentum. Try it now.' },
-  { text: 'The spinning head is your weapon. Smash the Orc Grunt!', touch: 'Spin into the Orc Grunt to smash it!' },
-  { text: 'Press SPACE to dash. You cannot be hit while dashing. Dash once now.', touch: 'Tap DASH to dash. You cannot be hit while dashing.' },
-  { text: 'Last test: smash both grunts. Switch spin direction to reach them both.', touch: 'Last test: smash both grunts. Tap SWITCH SPIN to reach them both.' },
+  { text: 'Press the L key or RIGHT-CLICK to spin the other way. Switch after spinning one way for 0.3s to make a REVERSAL: +25% weapon damage for 0.5s, and you keep 80% of your momentum. Try it now.', touch: 'Tap SWITCH SPIN to spin the other way. Switch after spinning one way for 0.3s to make a REVERSAL: +25% weapon damage for 0.5s, and you keep 80% of your momentum. Try it now.' },
+  { text: 'The spinning weapon head is your weapon. Smash the Orc Grunt!', touch: 'Spin into the Orc Grunt to smash it!' },
+  { text: 'Press SPACE to dash. You cannot be hit while dashing. Dash once now.', touch: 'Tap DASH to dash. You cannot be hit while dashing. Dash once now.' },
+  { text: 'Last test: smash both grunts.', touch: 'Last test: smash both grunts.' },
   { text: 'Tutorial complete! Nicely spun. Press BACK TO TITLE, then enter the pit.', touch: 'Tutorial complete! Nicely spun. Press BACK TO TITLE, then enter the pit.' },
 ];
 const ALL_OVERLAYS = [...Object.values(OVERLAY_IDS), 'campOverlay', 'scoresOverlay', 'replaceOverlay'];
@@ -645,8 +660,8 @@ function setFlag(node, cls, on) {
   node.classList.toggle(cls, on);
 }
 
-function setSpinAlert(text, tone = '') {
-  const key = text ? `${tone}|${text}` : '';
+function setSpinAlert(text, tone = '', small = false) {
+  const key = text ? `${tone}|${small ? 1 : 0}|${text}` : '';
   if (ui.lastAlertKey === key) return;
   ui.lastAlertKey = key;
   const node = el.spinAlert;
@@ -656,42 +671,44 @@ function setSpinAlert(text, tone = '') {
     node.className = 'spin-alert hidden';
   } else {
     node.textContent = text;
-    node.className = `spin-alert ${tone || 'info'}`;
+    node.className = `spin-alert ${tone || 'info'}${small ? ' small' : ''}`;
   }
 }
 
 const TIPS = [
-  'Pillars block shots and bounce your weapon. Smash them for gold. Each level rebuilds them, and new pillars can rise on any wave.',
+  'Pillars block shots and bounce your weapon. Smash them for gold. They return each level, except on boss waves.',
   'Golems have super armor: the shell breaks after enough damage. Strong hits break it in fewer swings.',
-  'Aegis Wardens carry a rune ward: one hit breaks it, but the hit stops your spin. Hit them again while they are open.',
-  'Your arms hold the weapon. Arm and hand hits take only 1/5 damage. Armor and gloves change how they look.',
-  'Shieldbearers show the spin you need: gold ↻ clockwise, cyan ↺ counter-clockwise.',
-  'A clang wipes your momentum. Switch your spin fast after a clang to keep part of it.',
-  'Arrows and boulders can be batted away. Heavy void shots cannot: dodge them.',
-  'Switching spin direction after a swing keeps most of your spin and boosts your backswing.',
-  'Kill streaks build a combo: +2.5% damage per kill after the first within 3s, up to +20%.',
+  'Rune Wardens carry a rune ward: one hit breaks it and wipes your momentum. Hit them again while they are open.',
+  'Hits that only touch your arm or hand deal 1/5 damage.',
+  'Shielded foes show the spin you need: gold ↻ clockwise, cyan ↺ counter-clockwise.',
+  'A clang wipes your momentum. Switch spin within 0.4s to get back 80% of it.',
+  'Arrows and other normal shots can be parried. Heavy shots cannot: dodge them, or take Void Breaker.',
+  'Hold one spin direction for 0.3s, then switch: a REVERSAL deals +25% damage for 0.5s and keeps 80% of your momentum.',
+  'Kills within 3s build a combo: +2.5% weapon damage per kill after the first, up to +20%. A body hit breaks it.',
   'Gold left in your purse earns 20% interest after every level, up to the cap.',
-  'Buy the same weapon again to forge it: +16% base damage per level.',
-  'Weapons cannot be swapped mid-fight. Buy a new one at the smithy.',
+  'Weapon upgrade cards appear in the shop: +16% base damage per level, up to Lv 5.',
+  'New weapons come from the shop; chests can also offer them.',
   'You keep your Embers when a run ends. Spend them at Camp for permanent upgrades.',
-  'Your run saves at each wave, in the shop and on pause. Continue picks it up from the title screen.',
+  'Your run saves at the start of each wave and in the shop. SAVE & QUIT mid-wave resumes from the start of that wave.',
   'Every world has its own foes and ends with its own boss. After the final boss you can continue the same run into Endless.',
   'Endless keeps your whole run going: same weapons, perks and gold, and the foes scale up from the end of the story.',
   'Mythic relics are the rarest tier: 10 unique relics, shown with a pink tag. Twin Wield lets you spin two weapons at once.',
-  'Magic cards show the real effect of the level you get. Higher levels stack on the same spell.',
+  'Spell cards show the effect of the level you get. Higher levels make that spell stronger.',
   'Skip a chest or perk pick for gold and you get about a third of the item value.',
   'A weapon hit stops the wind-up of light foes. Heavy foes and bosses finish their attacks.',
   'Reinforced foes glow steel-blue. Their attacks cannot be interrupted. They appear from World 2 on.',
-  'Tap a chip in the pause screen or the weapon card during play to see the item stats.',
-  'Every level restores 20% of your max HP. Hearts and stew heal the rest.',
+  'Click or tap a chip in the pause screen, or the weapon card in play, to see its stats.',
+  'Clearing a level restores 20% of your max HP; healing bonuses apply.',
   'Perks are offered once per world: beat a world for three high-rarity picks. Other levels go straight to the shop.',
   'Luck rises as you go. It improves shop and chest rarity, chest and power-up drops, and crit chance.',
+  "Parrying a shot restores 5% momentum. Duelist's Reflex adds damage and 4% more momentum.",
+  'Crit chance is capped at 85%. Crit multiplier has no cap.',
 ];
 
 function renderTitleMeta() {
   const m = game.meta;
   if (el.titleEmbers) setText(el.titleEmbers, `🔥 ${m.embers} Embers`);
-  if (el.titleBest) setText(el.titleBest, `Best wave: ${m.bestWave || 0} · Best score: ${(m.bestScore || 0).toLocaleString()} · Runs: ${m.runs || 0}`);
+  if (el.titleBest) setText(el.titleBest, `Best score ${m.runs ? (m.bestScore || 0).toLocaleString() : '—'} · Furthest level ${m.runs ? furthestLevel(m) : '—'} · Runs ${m.runs || 0}`);
   // Title buttons follow the save: Continue + New Game when a run is saved.
   const save = game.saveData;
   const key = save ? `${save.wave}|${save.state}|${Math.ceil(save.hp)}|${save.savedAt}` : '';
@@ -709,14 +726,15 @@ function renderTitleMeta() {
     el.titleSaveInfo.classList.toggle('hidden', !has);
     if (save) {
       const endless = !!(save.run && save.run.endless);
-      const where = save.state === 'shop' ? 'In the smithy'
+      const where = save.state === 'shop' ? 'In the shop'
         : save.state === 'reward' ? 'Perk reward'
         : save.state === 'chest' ? 'Chest reward'
         : save.state === 'levelclear' ? 'Level clear'
         : save.state === 'victory' ? 'Final boss beaten'
         : `Wave ${save.stage || 1}/${WAVES_PER_LEVEL}`;
-      const head = endless ? `Saved run: Endless · Level ${save.level || 1}` : `Saved run: World ${worldForLevel(save.level || 1).id} · Level ${levelInWorld(save.level || 1)}/${WORLD_LEVELS}`;
-      el.titleSaveInfo.textContent = `${head} · ${where} · HP ${Math.ceil(save.hp)}${save.run && save.run.practice ? ' · practice' : ''}`;
+      const head = endless ? `Saved run: Endless · Level ${save.level || 1}` : `Saved run: World ${worldForLevel(save.level || 1).id} · Level ${save.level || 1}`;
+      const practice = DEBUG && save.run && save.run.practice ? ' · practice' : '';
+      el.titleSaveInfo.textContent = `${head} · ${where} · HP ${Math.ceil(save.hp)}${practice}`;
     }
   }
 }
@@ -725,18 +743,30 @@ function fmtScoreDate(ts) {
   try { return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); } catch { return ''; }
 }
 
+/** Furthest global level reached, from the score list and best wave. */
+function furthestLevel(m) {
+  let f = Math.ceil((m.bestWave || 0) / WAVES_PER_LEVEL);
+  for (const s of (Array.isArray(m.scores) ? m.scores : [])) if (s && (s.level || 0) > f) f = s.level;
+  return f || 0;
+}
+
 /** One row of a top score list. */
 function scoreRowHtml(s, rank, opts = {}) {
   const w = (WEAPONS[s.weapon] || {}).name || s.weapon || '?';
-  const where = s.mode === 'endless' || (s.level || 1) > STORY_LEVELS ? `Level ${s.level || 1} · Endless · Wave ${s.wave}` : `Wave ${s.wave} · Level ${s.level || 1}`;
-  const sub = [where, w, s.victory ? 'Game beaten' : '', s.date ? fmtScoreDate(s.date) : ''].filter(Boolean).join(' · ');
+  const level = s.level || 1;
+  const stage = ((Math.max(1, s.wave || 1) - 1) % WAVES_PER_LEVEL) + 1;
+  const endless = s.mode === 'endless' || level > STORY_LEVELS;
+  const where = endless
+    ? `Level ${level} · Wave ${stage}/${WAVES_PER_LEVEL} · Endless`
+    : `Level ${level} · Wave ${stage}/${WAVES_PER_LEVEL}`;
+  const sub = [where, w, s.victory ? 'Victory' : '', s.date ? fmtScoreDate(s.date) : ''].filter(Boolean).join(' · ');
   const right = opts.tagYou && s.you ? '<span class="score-tag">YOU</span>' : `${s.kills || 0} kills`;
   return `<div class="score-row${rank === 1 ? ' top' : ''}${s.you ? ' you' : ''}"><span class="score-rank">#${rank}</span><span class="score-main"><b>${Number(s.score || 0).toLocaleString()}</b><i>${sub}</i></span><span class="score-kills">${right}</span></div>`;
 }
 
 function renderScores() {
   const m = game.meta;
-  if (el.scoresBest) el.scoresBest.textContent = `Best score: ${(m.bestScore || 0).toLocaleString()} · Best wave: ${m.bestWave || 0} · Wins: ${m.wins || 0} · Runs: ${m.runs || 0}`;
+  if (el.scoresBest) el.scoresBest.textContent = `Best score ${m.runs ? (m.bestScore || 0).toLocaleString() : '—'} · Furthest level ${m.runs ? furthestLevel(m) : '—'} · Wins ${m.wins || 0}`;
   if (!el.scoresList) return;
   const worlds = Array.isArray(m.scores) ? m.scores : [];
   // One list for every run: a run that goes on into Endless keeps its one entry.
@@ -750,7 +780,6 @@ function renderScores() {
 function renderCamp() {
   const m = game.meta;
   if (el.campEmbers) el.campEmbers.textContent = m.embers;
-  if (el.campBest) el.campBest.textContent = `Best wave: ${m.bestWave || 0} · Best score: ${(m.bestScore || 0).toLocaleString()} · Runs: ${m.runs || 0}`;
   if (!el.campGrid) return;
   syncMoneyButtons();
   const ml = (id) => game.metaLevel(id);
@@ -770,11 +799,16 @@ function renderCamp() {
       const pips = `<span class="pips">${Array.from({ length: up.maxLevel }, (_, i) => `<i class="${i < lvl ? 'on' : ''}"></i>`).join('')}</span>`;
       const label = maxed ? 'MAXED' : !reqMet ? '🔒 LOCKED' : `<span class="coin-dot">${iconHtml('🔥')}</span>${cost}`;
       const lockNote = !reqMet ? `<span class="sc-req">Needs ${missing.join(' + ')}</span>` : '';
-      html += `<div class="shop-card camp-card${maxed ? ' maxed' : ''}${reqMet ? '' : ' locked'}" title="${up.desc}">
+      const effNow = up.effect ? up.effect(lvl) : up.desc;
+      const effNext = up.effect ? up.effect(lvl + 1) : up.desc;
+      const effectNote = lvl > 0
+        ? `<p class="camp-effect">${effNow}</p><span class="camp-next">${maxed ? 'Maxed' : `Next: ${effNext}`}</span>`
+        : `<p class="camp-effect">Next: ${effNext}</p>`;
+      html += `<div class="shop-card camp-card${maxed ? ' maxed' : ''}${reqMet ? '' : ' locked'}">
         <div class="sc-icon">${iconHtml(up.icon)}</div>
         <div class="sc-body">
           <div class="sc-top"><h3>${up.name}</h3>${pips}</div>
-          <p>${up.desc}</p>${lockNote}
+          ${effectNote}${lockNote}
         </div>
         <button class="sc-buy" data-meta="${up.id}" ${afford ? '' : 'disabled'}>${label}</button>
       </div>`;
@@ -789,7 +823,7 @@ function syncMoneyButtons() {
   const on = !!(game.settings && game.settings.infiniteMoney);
   for (const b of [el.btnMoney, el.btnPauseMoney]) {
     if (!b) continue;
-    b.textContent = on ? '🧪 Infinite Money: ON' : '🧪 Infinite Money: OFF';
+    b.textContent = `Practice: free shop ${on ? 'ON' : 'OFF'} (unranked)`;
     b.classList.toggle('on', on);
   }
 }
@@ -959,7 +993,7 @@ function showBanner(wave) {
   if (game.isEndless()) tag = `ENDLESS · LEVEL ${lvl} · WAVE ${stg}/${game.wavesPerLevel()}${w.bossWave ? ' · BOSS' : ''}`;
   else {
     const wd = worldForLevel(lvl);
-    const wl = `WORLD ${wd.id} · ${wd.name.toUpperCase()} · LEVEL ${levelInWorld(lvl)}/${WORLD_LEVELS}`;
+    const wl = `WORLD ${wd.id} · ${wd.name.toUpperCase()} · LEVEL ${lvl}`;
     tag = w.bossWave ? `${wl} · ${wd.final ? 'FINAL BOSS' : 'WORLD BOSS'}` : `${wl} · WAVE ${stg}/${game.wavesPerLevel()}`;
   }
   el.wbSmall.textContent = (incoming ? 'NEXT WAVE INCOMING · ' : '') + tag;
@@ -992,10 +1026,10 @@ function hideBanner() {
 const SHOP_SECTIONS = [
   { id: 'perks', icon: '🌟', title: 'PERKS' },
   { id: 'gear', icon: '🛡️', title: 'ARMOR & ITEMS' },
-  { id: 'special', icon: '⚔️', title: 'WEAPONS & MAGIC' },
+  { id: 'special', icon: '⚔️', title: 'WEAPONS & SPELLS' },
 ];
 // One icon for every card type, so the kind of offer is clear at a glance.
-const SHOP_KIND_ICON = { PERK: '🌟', ARMOR: '🛡️', ITEM: '🎒', MAGIC: '🔮', WEAPON: '⚔️', FORGE: '⚒️', MYTHIC: '💠' };
+const SHOP_KIND_ICON = { PERK: '🌟', ARMOR: '🛡️', ITEM: '🎒', SPELL: '🔮', WEAPON: '⚔️', 'ARMOR UPGRADE': '🛡️', 'ITEM UPGRADE': '🎒', 'WEAPON UPGRADE': '⚒️', MYTHIC: '💠' };
 const SLOT_LABEL = { chest: 'Chest', head: 'Head', gloves: 'Gloves' };
 
 /** The armor piece in one slot (or null). One owner for the slot lookup. */
@@ -1039,16 +1073,16 @@ function buildLoadoutHtml(g, opts = {}) {
     ? `<span class="lo-plus">+</span><button type="button" class="lo-chip weapon g-${w2r.id}" data-detail="weapon2:${w2.id}" title="Off-hand weapon (Twin Wield). Tap for stats."><i class="lo-slot">L</i>${iconHtml(w2.icon)}${w2.name} Lv${r.weapon2Level || 1}${w2r.id !== 'common' ? ' ✦' : ''}</button>`
     : '';
   const weaponChip = w
-    ? `<button type="button" class="lo-chip weapon g-${wr.id}" data-detail="weapon:${w.id}" title="Tap for weapon stats">${iconHtml(w.icon)}${w.name} Lv${wlvl}${wr.id !== 'common' ? ' ✦' : ''}</button>${offChip}${opts.weaponPerk && w.perk ? `<span class="ps-note">${w.perk}</span>` : ''}`
+    ? `<button type="button" class="lo-chip weapon g-${wr.id}" data-detail="weapon:${w.id}" title="Click or tap for weapon stats">${iconHtml(w.icon)}${w.name} Lv${wlvl}${wr.id !== 'common' ? ' ✦' : ''}</button>${offChip}`
     : empty();
   const label = (text) => `<span class="lo-label">${text}</span>`;
   return `<div class="${opts.wrapClass || ''}">
       <div class="lo-row">${label('WEAPON')}${weaponChip}</div>
-      <div class="lo-row">${label('GEAR')}${armorChips}</div>
+      <div class="lo-row">${label('ARMOR')}${armorChips}</div>
       <div class="lo-row">${label(`ITEMS ${r.items.length}/${itemSlots}`)}${itemChips}</div>
-      <div class="lo-row">${label('MAGIC')}${spells}</div>
+      <div class="lo-row">${label('SPELLS')}${spells}</div>
       <div class="lo-row">${label('PERKS')}${perkChips}</div>
-      <div class="lo-hint">Tap a chip to see its stats</div>
+      <div class="lo-hint">Click or tap a chip to see its stats</div>
     </div>`;
 }
 
@@ -1058,9 +1092,17 @@ function renderShop() {
   el.shopCoins.textContent = inf ? '∞' : Math.floor(g.run.coins);
   el.shopHp.textContent = `HP ${Math.max(0, Math.round(g.player.hp))} / ${Math.round(g.stats.maxHp)}`;
   el.shopOverlay.classList.toggle('infinite-money', inf);
+  const shopLvl = g.level || 1;
   if (el.shopEyebrow) el.shopEyebrow.textContent = g.isEndless()
-    ? `ENDLESS AFTERMATH · LEVEL ${(g.level || 1) + 1} · SHOP`
-    : `WORLD ${worldForLevel(g.level || 1).id} · ${worldForLevel(g.level || 1).name.toUpperCase()} · SHOP`;
+    ? `ENDLESS · LEVEL ${shopLvl} · SHOP`
+    : `WORLD ${worldForLevel(shopLvl).id} · ${worldForLevel(shopLvl).name.toUpperCase()} · LEVEL ${shopLvl} · SHOP`;
+  // A new world starts at the next level: show its short lines under the heading.
+  const nextLvl = shopLvl + 1;
+  const newWorld = !g.isEndless() && nextLvl <= STORY_LEVELS && levelInWorld(nextLvl) === 1;
+  if (el.shopWorldSub) {
+    el.shopWorldSub.textContent = newWorld ? worldForLevel(nextLvl).sub : '';
+    el.shopWorldSub.classList.toggle('hidden', !newWorld);
+  }
 
   const offers = g.shopOffers || [];
   const perksOwned = g.run.perks || {};
@@ -1072,33 +1114,33 @@ function renderShop() {
     const owned = o.kind === 'perk' ? (perksOwned[o.id] || 0) : 0;
     const ownedNote = o.kind === 'perk'
       ? (o.mythic
-        ? `<span class="sc-owned">${owned > 0 ? 'OWNED · MYTHIC' : 'UNIQUE · ONLY ONE EXISTS'}</span>`
-        : `<span class="sc-owned">${owned > 0 ? `OWNED ×${owned} → ×${owned + 1}` : 'New'}</span>`)
+        ? `<span class="sc-owned">${owned > 0 ? 'OWNED' : 'MYTHIC · ONLY ONE'}</span>`
+        : `<span class="sc-owned">${owned > 0 ? `OWNED ×${owned} → ×${owned + 1}` : 'NEW'}</span>`)
       : '';
     // Rarity shows the name only. All numbers are already worked into the description.
     const rar = o.rarity ? RARITY_BY_ID[o.rarity] : null;
-    const showRar = !!rar && o.kind !== 'spell' && !(o.kind === 'weapon' && o.upgrade && !o.mythic);
+    const showRar = !!rar && o.kind !== 'spell';
     const rarPill = showRar ? `<span class="sc-rarity r-${rar.id}">✦ ${rar.name}</span>` : '';
     const wlvlNow = o.weaponLevel || 1;
     const spellLvl = (o.kind === 'spell' && o.id) ? ((g.run.spells && g.run.spells[o.id]) || 0) : 0;
     const lvlNote = o.kind === 'spell'
-      ? `<span class="sc-owned lvl-note">${spellLvl > 0 ? `OWNED · Lv ${spellLvl} → Lv ${spellLvl + 1}` : 'NEW ABILITY · STARTS AT Lv 1'}</span>`
+      ? `<span class="sc-owned lvl-note">${spellLvl > 0 ? `OWNED · Lv ${spellLvl} → Lv ${spellLvl + 1}` : 'NEW SPELL · Lv 1'}</span>`
       : o.upgrade && (o.kind === 'armor' || o.kind === 'item')
       ? `<span class="sc-owned lvl-note">OWNED · Lv ${o.level || 1} → Lv ${Math.min(GEAR_MAX_LEVEL, (o.level || 1) + 1)}</span>`
       : o.upgrade && o.kind === 'weapon'
         ? `<span class="sc-owned lvl-note">${o.hand === 'off' ? 'OFF-HAND' : 'MAIN HAND'} · Lv ${wlvlNow} → Lv ${Math.min(WEAPON_MAX_LEVEL, wlvlNow + 1)}</span>`
         : !o.upgrade && o.kind === 'weapon' && (o.startLevel || 1) > 1
-          ? `<span class="sc-owned lvl-note">COMES FORGED · Lv ${o.startLevel}</span>` : '';
+          ? `<span class="sc-owned lvl-note">STARTS AT Lv ${o.startLevel}</span>` : '';
     let replaceNote = '';
     if (o.kind === 'armor' && !o.upgrade) {
       const slotName = SLOT_LABEL[o.slot || 'chest'] || 'Chest';
       const curId = armorInSlot(g, o.slot || 'chest');
       const curDef = curId ? GEAR_BY_ID[curId] : null;
-      replaceNote = `<span class="sc-replace">${curDef ? `Replaces ${curDef.name}` : `${slotName} free`}</span>`;
+      replaceNote = `<span class="sc-replace">${curDef ? `Replaces ${curDef.name}` : `${slotName} slot free`}</span>`;
     } else if (o.kind === 'item' && !o.upgrade) {
       const list = g.run.items;
       const full = list.length >= itemSlotsNow;
-      replaceNote = `<span class="sc-replace">${full ? `Full (${itemSlotsNow}) · you pick the drop` : `Free slot ${list.length}/${itemSlotsNow}`}</span>`;
+      replaceNote = `<span class="sc-replace">${full ? `Item slots full (${itemSlotsNow}/${itemSlotsNow}): you pick one to drop` : `Item slot free (${list.length + 1}/${itemSlotsNow})`}</span>`;
     } else if (o.kind === 'weapon' && !o.upgrade) {
       const twin = g.hasTwinWield && g.hasTwinWield();
       if (twin && !g.run.weapon2) replaceNote = '<span class="sc-replace">Twin Wield: goes to your free off-hand slot</span>';
@@ -1127,7 +1169,7 @@ function renderShop() {
       <div class="shop-grid">${list.map(cardHtml).join('')}</div>
     </div>`;
   }).join('');
-  el.shopGrid.innerHTML = sectionsHtml || '<div class="shop-empty">The smithy shelf is empty. Move on!</div>';
+  el.shopGrid.innerHTML = sectionsHtml || '<div class="shop-empty">The shop is sold out. Move on!</div>';
 
   // Loadout strip: weapon, armor slots (chest, head, gloves), item slots, perks, magic.
   if (el.shopLoadout) el.shopLoadout.innerHTML = buildLoadoutHtml(g);
@@ -1159,12 +1201,10 @@ function renderShop() {
     el.btnStew.disabled = fullHp || !(inf || g.run.coins >= cost);
   }
 
-  const clearedText = g.isEndless() ? `Endless level ${g.level || 1} cleared` : `Level ${g.level || 1} cleared`;
-  const gains = [];
-  if (g.lastInterest > 0) gains.push(`interest +${g.lastInterest} gold`);
-  if ((g.lastSpeedBonus || 0) > 0) gains.push(`speed bonus +${g.lastSpeedBonus} gold`);
-  const base = gains.length ? `${clearedText}: ${gains.join(', ')}.` : `${clearedText}.`;
-  el.shopNote.textContent = g.shopMsg ? `${base} ${g.shopMsg}` : base;
+  const noteParts = [`Level ${g.level || 1} cleared`];
+  if ((g.lastSpeedBonus || 0) > 0) noteParts.push(`Speed bonus +${g.lastSpeedBonus} gold`);
+  if (g.shopMsg) noteParts.push(g.shopMsg);
+  el.shopNote.textContent = `${noteParts.join(' · ')}.`;
 }
 
 // Ask which item to drop when every item slot is full (shop item or chest item).
@@ -1185,9 +1225,7 @@ function openDropPicker(kind, uid, fromChest = false) {
     const gi = g.gearInfo ? g.gearInfo(id) : { r: 'common', lvl: 1 };
     return gearRepCard(def, gi, 'DROP THIS', 'rep-pick', i);
   }).join('');
-  const rar = RARITY_BY_ID[offer.rarity] || RARITY_BY_ID.common;
-  const offerNote = `${offer.icon} ${offer.name} (${rar.id === 'common' ? '' : `${rar.name} `}Lv 1)`;
-  if (el.replaceSub) el.replaceSub.textContent = `Slots full (${list.length}/${slots}). Drop one for ${offerNote}${fromChest ? '' : ` (${offer.cost} gold)`}.`;
+  if (el.replaceSub) el.replaceSub.textContent = `Item slots full (${list.length}/${slots}). Choose one to drop for ${offer.name}${fromChest ? '' : ` · ${offer.cost} gold`}.`;
   if (el.replaceEyebrow) el.replaceEyebrow.textContent = fromChest ? 'CHEST · ITEM SLOTS FULL' : 'SLOTS FULL';
   if (el.replaceTitle) el.replaceTitle.textContent = 'DROP WHICH ITEM?';
   if (el.btnReplaceConfirm) el.btnReplaceConfirm.classList.add('hidden');
@@ -1224,15 +1262,13 @@ function openArmorReplace(uid) {
   const slotName = SLOT_LABEL[slot] || 'Chest';
   const curGi = g.gearInfo ? { ...g.gearInfo(curId) } : { r: 'common', lvl: 1 };
   const offerGi = { r: offer.rarity || 'common', lvl: 1 };
-  const curRar = (RARITY_BY_ID[curGi.r] || RARITY_BY_ID.common).name;
-  const newRar = (RARITY_BY_ID[offerGi.r] || RARITY_BY_ID.common).name;
   if (el.replaceEyebrow) el.replaceEyebrow.textContent = `${slotName.toUpperCase()} ARMOR SLOT`;
-  if (el.replaceTitle) el.replaceTitle.textContent = 'REPLACE YOUR ARMOR?';
-  if (el.replaceSub) el.replaceSub.textContent = `Your ${slotName.toLowerCase()} slot holds ${curDef.name} (${curRar} Lv ${curGi.lvl}). Replace it with ${offerDef.name} (${newRar}) for 🪙${offer.cost}?`;
+  if (el.replaceTitle) el.replaceTitle.textContent = 'REPLACE ARMOR?';
+  if (el.replaceSub) el.replaceSub.textContent = `Equip this armor? Your current ${slotName.toLowerCase()} piece is replaced.`;
   if (el.replaceConfirmLabel) el.replaceConfirmLabel.textContent = `REPLACE · 🪙${offer.cost}`;
   if (el.btnReplaceConfirm) el.btnReplaceConfirm.classList.remove('hidden');
   if (el.btnReplaceAlt) el.btnReplaceAlt.classList.add('hidden');
-  if (el.replaceCards) el.replaceCards.innerHTML = gearRepCard(curDef, curGi, 'REPLACED', 'rep-old') + gearRepCard(offerDef, offerGi, 'NEW PIECE', 'rep-new');
+  if (el.replaceCards) el.replaceCards.innerHTML = gearRepCard(curDef, curGi, 'REPLACED', 'rep-old') + gearRepCard(offerDef, offerGi, 'NEW ARMOR', 'rep-new');
   if (el.replaceOverlay) el.replaceOverlay.classList.remove('hidden');
 }
 
@@ -1243,7 +1279,7 @@ function weaponRepCard(W, rarityId, lvl, note, cls) {
       <span class="rep-ico">${iconHtml(W.icon)}</span>
       <span class="rep-name">${W.name}${lvl > 1 ? ` <b>Lv${lvl}</b>` : ''}</span>
       <span class="rep-rar r-${rr.id}">✦ ${rr.name}</span>
-      <span class="rep-desc">${weaponDesc(W, rarityId, lvl)}</span>
+      <span class="rep-desc">${weaponCompareDesc(W, rarityId, lvl)}</span>
       <span class="rep-drop">${note}</span>
     </div>`;
 }
@@ -1260,9 +1296,7 @@ function openWeaponReplace(uid) {
   replaceChoice = { mode: 'weapon', uid, kind: 'weapon' };
   const curRar = g.run.weaponRarity || 'common';
   const curLvl = g.run.weaponLevel || 1;
-  const curRarName = (RARITY_BY_ID[curRar] || RARITY_BY_ID.common).name;
   const newRar = offer.rarity || 'common';
-  const newRarName = (RARITY_BY_ID[newRar] || RARITY_BY_ID.common).name;
   const startLvl = offer.startLevel || 1;
   const twin = g.hasTwinWield && g.hasTwinWield();
   const offDef = twin && g.run.weapon2 ? WEAPONS[g.run.weapon2] : null;
@@ -1273,21 +1307,21 @@ function openWeaponReplace(uid) {
     const offLvl = g.run.weapon2Level || 1;
     if (el.replaceEyebrow) el.replaceEyebrow.textContent = 'WEAPON · TWIN WIELD';
     if (el.replaceTitle) el.replaceTitle.textContent = 'WHICH HAND?';
-    if (el.replaceSub) el.replaceSub.textContent = `Main: ${curDef.name} (Lv ${curLvl}) · Off-hand: ${offDef.name} (Lv ${offLvl}). Put ${newDef.name} (${newRarName} Lv ${startLvl}) in the hand you pick for 🪙${offer.cost}. The replaced weapon is lost.`;
+    if (el.replaceSub) el.replaceSub.textContent = `Equip Main replaces ${curDef.name}. Equip Off-Hand replaces ${offDef.name}.`;
     if (el.replaceConfirmLabel) el.replaceConfirmLabel.textContent = `MAIN HAND · 🪙${offer.cost}`;
     if (el.replaceAltLabel) el.replaceAltLabel.textContent = `OFF-HAND · 🪙${offer.cost}`;
     if (el.btnReplaceAlt) el.btnReplaceAlt.classList.remove('hidden');
-    if (el.replaceCards) el.replaceCards.innerHTML = weaponRepCard(curDef, curRar, curLvl, 'MAIN HAND · REPLACED', 'rep-old') + weaponRepCard(offDef, offRar, offLvl, 'OFF-HAND · REPLACED', 'rep-old') + weaponRepCard(newDef, newRar, startLvl, 'NEW WEAPON', 'rep-new');
+    if (el.replaceCards) el.replaceCards.innerHTML = weaponRepCard(curDef, curRar, curLvl, 'CURRENT MAIN HAND', 'rep-old') + weaponRepCard(offDef, offRar, offLvl, 'CURRENT OFF-HAND', 'rep-old') + weaponRepCard(newDef, newRar, startLvl, 'NEW WEAPON', 'rep-new');
   } else if (twin) {
     if (el.replaceEyebrow) el.replaceEyebrow.textContent = 'WEAPON · TWIN WIELD';
     if (el.replaceTitle) el.replaceTitle.textContent = 'EQUIP OFF-HAND?';
-    if (el.replaceSub) el.replaceSub.textContent = `Your main hand holds ${curDef.name} (${curRarName} Lv ${curLvl}). ${newDef.name} (${newRarName} Lv ${startLvl}) goes into your free off-hand slot for 🪙${offer.cost}.`;
+    if (el.replaceSub) el.replaceSub.textContent = 'Twin Wield: this weapon goes into your free off-hand slot.';
     if (el.replaceConfirmLabel) el.replaceConfirmLabel.textContent = `EQUIP OFF-HAND · 🪙${offer.cost}`;
     if (el.replaceCards) el.replaceCards.innerHTML = weaponRepCard(curDef, curRar, curLvl, 'MAIN HAND', 'rep-old') + weaponRepCard(newDef, newRar, startLvl, 'OFF-HAND · NEW WEAPON', 'rep-new');
   } else {
     if (el.replaceEyebrow) el.replaceEyebrow.textContent = 'WEAPON';
-    if (el.replaceTitle) el.replaceTitle.textContent = 'REPLACE YOUR WEAPON?';
-    if (el.replaceSub) el.replaceSub.textContent = `You carry ${curDef.name} (${curRarName} Lv ${curLvl}). Replace it with ${newDef.name} (${newRarName} Lv ${startLvl}) for 🪙${offer.cost}? Your old weapon is lost.`;
+    if (el.replaceTitle) el.replaceTitle.textContent = 'REPLACE WEAPON?';
+    if (el.replaceSub) el.replaceSub.textContent = 'Equipping this weapon replaces your current one. Its level and rarity do not carry over.';
     if (el.replaceConfirmLabel) el.replaceConfirmLabel.textContent = `EQUIP · 🪙${offer.cost}`;
     if (el.replaceCards) el.replaceCards.innerHTML = weaponRepCard(curDef, curRar, curLvl, 'REPLACED', 'rep-old') + weaponRepCard(newDef, newRar, startLvl, 'NEW WEAPON', 'rep-new');
   }
@@ -1309,13 +1343,13 @@ function renderChest() {
   const stg = g.stage || 1;
   if (el.chestEyebrow) el.chestEyebrow.textContent = ctx === 'field'
     ? 'CHEST PICKED UP · MID-WAVE'
-    : ctx === 'level' ? `${g.isEndless() ? 'ENDLESS ' : ''}LEVEL ${g.level || 1} CLEAR · CHEST COLLECTED`
+    : ctx === 'level' ? `${g.isEndless() ? 'ENDLESS · ' : ''}LEVEL ${g.level || 1} CLEAR · CHEST COLLECTED`
       : g.isEndless() ? `ENDLESS · LEVEL ${g.level || 1} · WAVE ${stg}/${g.wavesPerLevel()} CLEAR · CHEST COLLECTED` : `WAVE ${stg}/${g.wavesPerLevel()} CLEAR · CHEST COLLECTED`;
   if (el.chestNoLabel) el.chestNoLabel.textContent = `TAKE ${g.chestSkipGold ? g.chestSkipGold() : 0} GOLD`;
   if (el.chestIcon) el.chestIcon.innerHTML = iconHtml(o.icon || '🎁');
   if (el.chestName) el.chestName.textContent = o.name;
   if (el.chestRarity) {
-    el.chestRarity.textContent = o.upgrade ? 'Upgrade' : rar.name;
+    el.chestRarity.textContent = rar.name;
     el.chestRarity.className = `chest-rarity r-${rar.id}`;
   }
   // What this chest changes: when something is replaced, show the old piece and
@@ -1331,8 +1365,7 @@ function renderChest() {
     const offerDef = GEAR_BY_ID[o.id];
     if (curDef && offerDef) {
       const curGi = g.gearInfo ? { ...g.gearInfo(curId) } : { r: 'common', lvl: 1 };
-      const curRar = (RARITY_BY_ID[curGi.r] || RARITY_BY_ID.common).name;
-      desc = `${slotName} slot: your ${curDef.name} (${curRar} Lv ${curGi.lvl}) is replaced.`;
+      desc = `Replaces your ${curDef.name}.`;
       compare = gearRepCard(curDef, curGi, 'REPLACED', 'rep-old') + gearRepCard(offerDef, { r: o.rarity || 'common', lvl: 1 }, 'NEW ARMOR', 'rep-new');
       yes = 'REPLACE';
     } else {
@@ -1342,15 +1375,12 @@ function renderChest() {
   } else if (o.kind === 'item' && !o.upgrade) {
     const list = g.run.items;
     const slots = g.itemSlots ? g.itemSlots() : BASE_ITEM_SLOTS;
-    if (list.length >= slots) { desc = `Item slots are full: choose which item to drop. ${o.desc}`; yes = 'CHOOSE DROP'; }
+    if (list.length >= slots) { desc = `Item slots full: choose one item to drop for ${o.name}. ${o.desc}`; yes = 'CHOOSE DROP'; }
   } else if (o.kind === 'weapon') {
     const curW = WEAPONS[g.run.weapon];
     const newLvl = o.startLevel || 1;
     if (o.upgrade) {
-      const off = o.hand === 'off';
-      const fw = WEAPONS[off ? g.run.weapon2 : g.run.weapon];
-      const flvl = off ? (g.run.weapon2Level || 1) : (g.run.weaponLevel || 1);
-      desc = `${fw ? fw.name : 'Your weapon'} (${off ? 'off-hand' : 'main hand'}) is forged to Lv ${flvl + 1}. ${o.desc}`;
+      desc = o.desc;
     } else {
       const newDef = WEAPONS[o.id];
       if (curW && newDef) {
@@ -1358,32 +1388,30 @@ function renderChest() {
         const curLvl = g.run.weaponLevel || 1;
         const twin = g.hasTwinWield && g.hasTwinWield();
         if (twin && !g.run.weapon2) {
-          desc = `Twin Wield: ${newDef.name} goes into your free off-hand slot. Your ${curW.name} stays in your main hand.`;
+          desc = `Twin Wield: ${newDef.name} goes into your free off-hand.`;
           compare = weaponRepCard(curW, curRar, curLvl, 'MAIN HAND', 'rep-old') + weaponRepCard(newDef, o.rarity || 'common', newLvl, 'OFF-HAND · NEW WEAPON', 'rep-new');
           yes = 'EQUIP OFF-HAND';
         } else if (twin && g.run.weapon2 && WEAPONS[g.run.weapon2]) {
           const offDef = WEAPONS[g.run.weapon2];
           const offRar = g.run.weapon2Rarity || 'common';
           const offLvl = g.run.weapon2Level || 1;
-          desc = `Twin Wield: choose a hand for ${newDef.name}. Your main hand holds ${curW.name}; your off-hand holds ${offDef.name}. The weapon it replaces is lost.`;
-          compare = weaponRepCard(curW, curRar, curLvl, 'MAIN HAND · REPLACED', 'rep-old') + weaponRepCard(offDef, offRar, offLvl, 'OFF-HAND · REPLACED', 'rep-old') + weaponRepCard(newDef, o.rarity || 'common', newLvl, 'NEW WEAPON', 'rep-new');
+          desc = `Twin Wield: choose a hand for ${newDef.name}. Equip Main replaces ${curW.name}; Equip Off-Hand replaces ${offDef.name}.`;
+          compare = weaponRepCard(curW, curRar, curLvl, 'CURRENT MAIN HAND', 'rep-old') + weaponRepCard(offDef, offRar, offLvl, 'CURRENT OFF-HAND', 'rep-old') + weaponRepCard(newDef, o.rarity || 'common', newLvl, 'NEW WEAPON', 'rep-new');
           yes = 'EQUIP MAIN';
           if (el.chestAltLabel) el.chestAltLabel.textContent = 'EQUIP OFF-HAND';
           if (el.btnChestAlt) el.btnChestAlt.classList.remove('hidden');
         } else {
-          desc = `Replaces your ${curW.name} (${(RARITY_BY_ID[curRar] || RARITY_BY_ID.common).name} Lv ${curLvl}). Your old weapon is lost.`;
+          desc = `Replaces your ${curW.name}.`;
           compare = weaponRepCard(curW, curRar, curLvl, 'REPLACED', 'rep-old') + weaponRepCard(newDef, o.rarity || 'common', newLvl, 'NEW WEAPON', 'rep-new');
           yes = 'EQUIP';
         }
       }
     }
   } else if (o.kind === 'spell') {
-    const cur = (g.run.spells && g.run.spells[o.id]) || 0;
-    desc = `${o.desc}${cur > 0 ? ` Upgrades your Lv ${cur} copy.` : ' New ability: nothing is replaced.'}`;
+    desc = o.desc;
   } else if (o.kind === 'perk') {
     const owned = (g.run.perks && g.run.perks[o.id]) || 0;
-    if (o.mythic) desc = `${o.desc} Unique Mythic relic: only one exists.`;
-    else desc = `${o.desc}${owned > 0 ? ` Stacks: owned ×${owned} → ×${owned + 1}.` : ' New perk: nothing is replaced.'}`;
+    desc = `${o.desc}${!o.mythic && owned > 0 ? ` Owned ×${owned} → ×${owned + 1}.` : ''}`;
   }
   if (el.chestDesc) el.chestDesc.textContent = desc;
   if (el.chestCompare) {
@@ -1393,7 +1421,11 @@ function renderChest() {
   const yesLbl = el.btnChestYes && el.btnChestYes.querySelector('span');
   if (yesLbl) yesLbl.textContent = yes;
   if (el.chestTag) {
-    el.chestTag.textContent = (o.mythic ? 'MYTHIC · ' : '') + (o.upgrade ? (o.kind === 'weapon' ? 'WEAPON FORGE' : 'UPGRADE') : o.kind === 'perk' ? 'PERK' : o.kind === 'armor' ? 'ARMOR' : o.kind === 'item' ? 'ITEM' : o.kind === 'spell' ? 'MAGIC' : 'WEAPON');
+    let tag;
+    if (o.upgrade) tag = o.kind === 'weapon' ? 'WEAPON UPGRADE' : o.kind === 'armor' ? 'ARMOR UPGRADE' : o.kind === 'item' ? 'ITEM UPGRADE' : o.kind.toUpperCase();
+    else if (o.kind === 'spell') tag = ((g.run.spells && g.run.spells[o.id]) || 0) > 0 ? 'SPELL UPGRADE' : 'SPELL';
+    else tag = o.kind === 'perk' ? 'PERK' : o.kind === 'armor' ? 'ARMOR' : o.kind === 'item' ? 'ITEM' : 'WEAPON';
+    el.chestTag.textContent = o.mythic ? (o.kind === 'perk' ? 'MYTHIC · PERK' : `MYTHIC · ${tag}`) : tag;
   }
   el.chestOverlay.style.setProperty('--rc', rar.color);
 }
@@ -1419,7 +1451,7 @@ function denyChest() {
 // Pause screen: everything the hero carries plus every stat.
 function renderPause() {
   if (!el.pauseSummary) return;
-  el.pauseSummary.innerHTML = buildLoadoutHtml(game, { weaponPerk: true, wrapClass: 'pause-kit' }) + buildStatsHtml(game, { wideAt: 40 });
+  el.pauseSummary.innerHTML = buildLoadoutHtml(game, { wrapClass: 'pause-kit' }) + buildStatsHtml(game, { wideAt: 40 });
   syncMoneyButtons();
 }
 
@@ -1442,16 +1474,19 @@ function buildStatsHtml(g, opts = {}) {
   // Weapon block: the numbers that change each swing, in reading order.
   const weaponRows = w ? [
     ['Full-spin hit', `${fmtNum(hitMax)}`],
-    ['Damage', `×${fmtNum(s.damageMult ?? 1)}`],
-    ['Crit chance / damage', `${fmtNum(critC * 100)}% / ×${fmtNum(critM)}`],
+    ['Weapon damage', `×${fmtNum(s.damageMult ?? 1)}`],
+    ['Crit chance / multiplier', `${fmtNum(critC * 100)}% / ×${fmtNum(critM)}`],
     ['vs Golems / Pillars', `${fmtNum(vsGolem)} / ${fmtNum(vsPillar)}`],
     ['Reversal', `+${Math.round((s.reversalBonus ?? 0) * 100)}% · keep ${Math.round((s.reversalKeep ?? 0.8) * 100)}%`],
-    ['Reach', `${fmtNum(ARM_LEN + w.baseLength + (w.headRadius || 0) * (s.headSizeMult ?? 1))}px · head ×${fmtNum(s.headSizeMult ?? 1)}`],
-    ['Max spin', `${fmtNum(w.maxOmega * (s.maxOmegaMult ?? 1))} rad/s`],
+    ['Reach', `${fmtNum(ARM_LEN + w.baseLength + (w.headRadius || 0) * (s.headSizeMult ?? 1))} · weapon head ×${fmtNum(s.headSizeMult ?? 1)}`],
+    ['Max swing speed', `${fmtNum(w.maxOmega * (s.maxOmegaMult ?? 1))}`],
     ['Spin-up to full', `${fmtNum((w.spinUp || 3) / (s.spinRateMult ?? 1))}s`],
   ] : [];
   if (w && ((s.hiltDamage || 0) > 0 || s.hiltFragile)) {
-    weaponRows.push(['Hilt', (s.hiltDamage || 0) > 0 ? `${Math.round(s.hiltDamage * 100)}%${s.hiltFragile ? ' · brittle' : ''}` : 'brittle (takes hits)']);
+    const chainParts = [];
+    if ((s.hiltDamage || 0) > 0) chainParts.push(`${Math.round(s.hiltDamage * 100)}% weapon damage`);
+    if (s.hiltFragile) chainParts.push('cuts momentum by 20%');
+    weaponRows.push(['Chain hits', chainParts.join(' · ')]);
   }
   // Twin Wield off-hand: its own weapon, rarity and level, same damage bonuses.
   const w2def = r.weapon2 ? WEAPONS[r.weapon2] : null;
@@ -1465,7 +1500,7 @@ function buildStatsHtml(g, opts = {}) {
   // Character block: core rows always show (no ×1 / none noise).
   // Optional rows appear only when a perk, armor or item gives them.
   const armorVal = (s.armor || 0) > 0
-    ? `${fmtNum(s.armor)} · −${Math.round(Math.min(0.6, s.armor / (s.armor + 14)) * 100)}%`
+    ? `${fmtNum(s.armor)} · ${Math.round(Math.min(0.6, s.armor / (s.armor + 14)) * 100)}% less damage`
     : '0';
   const rows = [
     ['Level', `${g.level || 1}`],
@@ -1473,59 +1508,58 @@ function buildStatsHtml(g, opts = {}) {
     ['Armor', armorVal],
     ['Move Speed', `×${fmtNum(s.moveMult ?? 1)}`],
     ['Momentum Build', `×${fmtNum(s.spinRateMult ?? 1)}`],
-    ['Spell Power', `×${fmtNum(s.spellMult ?? 1)}`],
+    ['Spell damage', `×${fmtNum(s.spellMult ?? 1)}`],
     ['Luck', `${fmtNum(g.luckValue())}`],
-    ['Coins', `×${fmtNum(s.coinMult ?? 1)}`],
+    ['Gold gain', `×${fmtNum(s.coinMult ?? 1)}`],
     ['Interest Cap', `${Math.round(s.interestCap ?? 0)}`],
-    ['Pickup Reach', `${fmtNum(s.magnet ?? 0)}`],
+    ['Pickup reach', `${fmtNum(s.magnet ?? 0)}`],
   ];
   if ((s.knockMult ?? 1) !== 1) rows.push(['Knockback', `×${fmtNum(s.knockMult)}`]);
-  if ((s.healMult ?? 1) !== 1) rows.push(['Healing', `×${fmtNum(s.healMult)}`]);
+  if ((s.healMult ?? 1) !== 1) rows.push(['Healing received', `×${fmtNum(s.healMult)}`]);
   if ((s.shopMult ?? 1) !== 1) rows.push(['Shop Prices', `${(s.shopMult ?? 1) < 1 ? '−' : '+'}${Math.abs(Math.round(((s.shopMult ?? 1) - 1) * 100))}%`]);
   if (itemSlots !== BASE_ITEM_SLOTS) rows.push(['Item Slots', `${itemSlots} / ${MAX_ITEM_SLOTS}`]);
-  if ((s.maxOmegaMult ?? 1) !== 1) rows.push(['Swing Speed', `×${fmtNum(s.maxOmegaMult)}`]);
-  if ((s.dropMult ?? 1) !== 1) rows.push(['Power-up Drops', `×${fmtNum(s.dropMult)}`]);
+  if ((s.dropMult ?? 1) !== 1) rows.push(['Power-up drop rate', `×${fmtNum(s.dropMult)}`]);
   if ((s.pillarMult ?? 1) !== 1) rows.push(['Pillar Damage', `×${fmtNum(s.pillarMult)}`]);
   if ((s.golemMult ?? 1) !== 1) rows.push(['Golem Damage', `×${fmtNum(s.golemMult)}`]);
   if (s.thorns > 0) rows.push(['Thorns', `${fmtNum(s.thorns)}`]);
-  if (s.burn > 0) rows.push(['Burn', `${fmtNum(s.burn)} HP/s`]);
-  if (s.chill > 0) rows.push(['Chill', `${Math.round(Math.min(0.7, s.chill) * 100)}% slow`]);
-  if (s.shock > 0) rows.push(['Chain Shock', `${Math.floor(s.shock)} × ${Math.round(s.shockDmg || 0)}`]);
-  if ((s.reverseRush || 0) > 0) rows.push(['Turn Rush', `+${fmtNum(s.reverseRush * 100)}% momentum build, 1.5s`]);
-  if ((s.springBack || 0) > 0) rows.push(['Bounce Recovery', `${fmtNum(Math.min(1, s.springBack) * 100)}% momentum`]);
-  if ((s.breakHeavy || 0) > 0) rows.push(['Heavy Shots', 'can be batted away']);
-  if ((s.miniInner || 0) >= 0.5) rows.push(['Short Blades (mini)', `${Math.round(s.miniInner)} × ${fmtNum((s.miniInnerDmg || 0) * 100)}% dmg, close ring`]);
-  if ((s.miniOuter || 0) >= 0.5) rows.push(['Long Orbs (mini)', `${Math.round(s.miniOuter)} × ${fmtNum((s.miniOuterDmg || 0) * 100)}% dmg, far ring`]);
+  if (s.burn > 0) rows.push(['Burn', `${fmtNum(s.burn)} damage/s for 3s`]);
+  if (s.chill > 0) rows.push(['Slow', `${Math.round(Math.min(0.7, s.chill) * 100)}% for 2.2s`]);
+  if (s.shock > 0) rows.push(['Lightning arcs', `${Math.floor(s.shock)} × ${Math.round(s.shockDmg || 0)} dmg`]);
+  if ((s.reverseRush || 0) > 0) rows.push(['Turn boost', `+${fmtNum(s.reverseRush * 100)}% momentum build for 1.5s on any turn`]);
+  if ((s.springBack || 0) > 0) rows.push(['Spring Loaded', `${fmtNum(Math.min(1, s.springBack) * 100)}% momentum after a clang or Golem shell hit`]);
+  if ((s.breakHeavy || 0) > 0) rows.push(['Heavy shots', 'can be parried']);
+  if ((s.miniInner || 0) >= 0.5) rows.push(['Whirl Blades', `${Math.round(s.miniInner)} × ${fmtNum((s.miniInnerDmg || 0) * 100)}% dmg, close orbit`]);
+  if ((s.miniOuter || 0) >= 0.5) rows.push(['Comet Orbs', `${Math.round(s.miniOuter)} × ${fmtNum((s.miniOuterDmg || 0) * 100)}% dmg, far orbit`]);
   if (s.dodge > 0) rows.push(['Dodge Chance', `${Math.round(s.dodge * 100)}%`]);
-  if (s.lifesteal > 0) rows.push(['Lifesteal / Kill', `${s.lifesteal} HP`]);
+  if (s.lifesteal > 0) rows.push(['Lifesteal', `${fmtNum(s.lifesteal)} HP per weapon hit`]);
   if (s.regen > 0) rows.push(['Regeneration', `${fmtNum(s.regen)} HP/s`]);
-  if (s.frenzyOnKill > 0) rows.push(['Frenzy / Kill', `${fmtNum(s.frenzyOnKill)}s`]);
-  if (s.startWard > 0) rows.push(['Wave-start Ward', `${s.startWard}`]);
-  if (s.startSpin > 0) rows.push(['Start Momentum', `${Math.round(s.startSpin * 100)}%`]);
-  if (s.parryGold > 0 || s.parryBoost > 0) rows.push(['Parry Reward', `${s.parryGold} gold, +${Math.round((s.parryBoost || 0) * 100)}% dmg`]);
-  if (s.waveHeal > 0) rows.push(['Heal / Wave Clear', `${s.waveHeal} HP`]);
-  if (s.freeRerolls > 0) rows.push(['Free Rerolls', `${s.freeRerolls}`]);
-  if ((s.spellCdMult ?? 1) !== 1) rows.push(['Spell Cooldowns', `×${fmtNum(s.spellCdMult)}`]);
-  if ((s.dashCdMult ?? 1) !== 1) rows.push(['Dash Cooldown', `×${fmtNum(s.dashCdMult)}`]);
+  if (s.frenzyOnKill > 0) rows.push(['Frenzy on kill', `${fmtNum(s.frenzyOnKill)}s`]);
+  if (s.startWard > 0) rows.push(['Ward each wave', `${s.startWard} ${s.startWard === 1 ? 'charge' : 'charges'} (blocks one hit)`]);
+  if (s.startSpin > 0) rows.push(['Starting momentum', `${Math.round(s.startSpin * 100)}% (max 90%)`]);
+  if (s.parryBoost > 0) rows.push(['Parry bonus', `+${Math.round(s.parryBoost * 100)}% weapon damage for 3s`]);
+  if (s.waveHeal > 0) rows.push(['Heal after each wave', `${s.waveHeal} HP`]);
+  if (s.freeRerolls > 0) rows.push(['Free shop rerolls', `${s.freeRerolls} per shop`]);
+  if ((s.spellCdMult ?? 1) !== 1) rows.push(['Spell cooldowns', `−${Math.round((1 - Math.max(0.35, s.spellCdMult ?? 1)) * 100)}% (max −65%)`]);
+  if ((s.dashCdMult ?? 1) !== 1) rows.push(['Dash cooldown', `−${Math.round((1 - (s.dashCdMult ?? 1)) * 100)}%`]);
   if (s.revives > 0) rows.push(['Phoenix Revives', `${Math.max(0, s.revives - (r.revivesUsed || 0))} left`]);
-  if (s.pillarBoom > 0) rows.push(['Pillar Boom', `${Math.round(s.pillarBoom)} dmg`]);
+  if (s.pillarBoom > 0) rows.push(['Pillar burst', `${Math.round(s.pillarBoom)} damage`]);
   if (s.burnBonus > 0) rows.push(['vs Burning Foes', `+${Math.round(s.burnBonus * 100)}%`]);
-  if (s.chillBonus > 0) rows.push(['vs Chilled Foes', `+${Math.round(s.chillBonus * 100)}%`]);
-  if (s.shockRange > 0) rows.push(['Shock Reach', `+${Math.round(s.shockRange * 100)}%`]);
+  if (s.chillBonus > 0) rows.push(['vs Slowed Foes', `+${Math.round(s.chillBonus * 100)}%`]);
+  if (s.shockRange > 0) rows.push(['Lightning arc range', `+${Math.round(s.shockRange * 100)}%`]);
   if (s.execute > 0) rows.push(['vs Low HP Foes', `+${Math.round(s.execute * 100)}%`]);
   if (s.dashCrit > 0) rows.push(['Dash Crit', 'next hit after dash']);
-  if (s.dashBoost > 0) rows.push(['Dash Rush', `+${Math.round(s.dashBoost * 100)}% swing, 2.5s`]);
-  if (s.hunt > 0) rows.push(['Blood Drum', `+${Math.round(6 * s.hunt)}% dmg/move per kill (×5)`]);
-  if (s.rhythm > 0) rows.push(['Battle Rhythm', `every 3rd kill: +${Math.round(15 * s.rhythm)}% dmg, 4s`]);
-  if (s.goldRush > 0) rows.push(['Gold Rush', `+${fmtNum(3 * s.goldRush)}%/coin, max +${fmtNum(30 * s.goldRush)}%`]);
-  if (s.echoStun > 0) rows.push(['Thunder Bell Stun', `${fmtNum(s.echoStun)}s every 4th hit`]);
-  if (s.doubleStrike > 0) rows.push(['Twin Fang', `${Math.round(Math.min(1, s.doubleStrike) * 100)}% double strike`]);
-  if (s.revBurst > 0) rows.push(['Reversal Burst', `${Math.round(s.revBurst * 100)}% dmg to nearby foes`]);
-  if (s.deathChill > 0) rows.push(['Death Chill', `${Math.round(s.deathChill * 100)}% slow on kill, 2s`]);
-  if (s.hitCdCut > 0) rows.push(['Hit Recovery', `-${Math.round(Math.min(0.6, s.hitCdCut) * 100)}% hit cooldown`]);
-  if (s.hurtNova > 0) rows.push(['Hurt Nova', `${fmtNum(26 * s.hurtNova * (s.damageMult ?? 1))} dmg on hit`]);
-  if ((s.quakeMult ?? 1) !== 1 || (s.quakeCdMult ?? 1) !== 1) rows.push(['Quake Ring', `×${fmtNum(s.quakeMult ?? 1)} dmg · cd ×${fmtNum(s.quakeCdMult ?? 1)}`]);
-  if ((s.waveMult ?? 1) !== 1 || (s.wavePierce || 0) > 0) rows.push(['Crescent Wave', `×${fmtNum(s.waveMult ?? 1)} dmg · pierce +${s.wavePierce || 0}`]);
+  if (s.dashBoost > 0) rows.push(['Windchaser', `+${Math.round(s.dashBoost * 100)}% max swing speed for 2.5s after a dash`]);
+  if (s.hunt > 0) rows.push(['Blood Drum', `+${Math.round(6 * s.hunt)}% weapon damage and move speed per kill for 2.5s, up to 5 stacks`]);
+  if (s.rhythm > 0) rows.push(['Battle Rhythm', `every 3rd combo kill: +${Math.round(15 * s.rhythm)}% weapon damage, +${Math.round(8 * s.rhythm)}% max swing speed, +${Math.round(5 * s.rhythm)}% crit chance for 4s`]);
+  if (s.goldRush > 0) rows.push(['Gold Rush', `+${fmtNum(3 * s.goldRush)}% weapon damage per gold pickup for 3s, up to +${fmtNum(30 * s.goldRush)}%`]);
+  if (s.echoStun > 0) rows.push(['Thunder Bell', `${fmtNum(s.echoStun)}s stun every 4th hit (bosses 35%)`]);
+  if (s.doubleStrike > 0) rows.push(['Twin Fang', `${Math.round(Math.min(1, s.doubleStrike) * 100)}% chance to hit again for 50% damage`]);
+  if (s.revBurst > 0) rows.push(['Dusk Shard burst', `on Reversal: ${Math.round(s.revBurst * 100)}% weapon damage to nearby foes`]);
+  if (s.deathChill > 0) rows.push(['Banshee Veil', `${Math.round(Math.min(0.7, s.deathChill) * 100)}% slow on kill for 2s (max 70%)`]);
+  if (s.hitCdCut > 0) rows.push(["Tinker's Oil", `weapon hits on the same foe land ${Math.round(Math.min(0.6, s.hitCdCut) * 100)}% sooner`]);
+  if (s.hurtNova > 0) rows.push(['Magma Core', `burst ${fmtNum(26 * s.hurtNova * (s.damageMult ?? 1))} damage and 8 burn/s for 3s on hit`]);
+  if ((s.quakeMult ?? 1) !== 1 || (s.quakeCdMult ?? 1) !== 1) rows.push(['Tectonic', `shock ring ×${fmtNum(s.quakeMult ?? 1)} dmg · cooldown −${Math.round((1 - (s.quakeCdMult ?? 1)) * 100)}%`]);
+  if ((s.waveMult ?? 1) !== 1 || (s.wavePierce || 0) > 0) rows.push(['Moonlit Edge', `crescent wave ×${fmtNum(s.waveMult ?? 1)} dmg · pierces +${s.wavePierce || 0}`]);
   const block = (title, list) => `<div class="ps-block"><div class="ps-head">${title}</div><div class="pause-stats">${list.map(([k, v]) => `<div class="ps-stat${(k.length + v.length) >= wideAt ? ' ps-wide' : ''}"><span>${k}</span><b>${v}</b></div>`).join('')}</div></div>`;
   const wTitle = w ? `WEAPON · ${w.name.toUpperCase()} · LV ${wlvl} ${wr.name.toUpperCase()}` : 'WEAPON STATS';
   return `<div class="pause-right">${block(wTitle, weaponRows)}${block('CHARACTER STATS', rows)}</div>`;
@@ -1537,7 +1571,7 @@ function renderReward() {
   if (!el.rewardOverlay) return;
   const rwd = worldForLevel(g.level || 1);
   el.rewardEyebrow.textContent = `WORLD ${rwd.id} COMPLETE · ${rwd.name.toUpperCase()}`;
-  el.rewardTitle.textContent = 'CHOOSE A HIGH-RARITY PERK';
+  el.rewardTitle.textContent = 'CHOOSE A PERK';
   if (el.rewardSkipLabel) el.rewardSkipLabel.textContent = `SKIP PERK · TAKE 🪙${g.rewardSkipGold ? g.rewardSkipGold() : 0}`;
   const ownedPerks = g.run.perks || {};
   el.rewardCards.innerHTML = (g.rewardChoices || []).map((b, i) => {
@@ -1545,8 +1579,8 @@ function renderReward() {
     const owned = ownedPerks[b.id] || 0;
     // Perks stack, so nothing is replaced: show the stack state only.
     const stackNote = b.mythic
-      ? 'MYTHIC RELIC · UNIQUE · ONLY ONE EXISTS'
-      : owned > 0 ? `STACKS · OWNED ×${owned} → ×${owned + 1}` : 'NEW PERK · NOTHING REPLACED';
+      ? 'MYTHIC · ONLY ONE'
+      : owned > 0 ? `OWNED ×${owned} → ×${owned + 1}` : 'NEW';
     return `<button class="boon-card" data-index="${i}" style="--bc:${b.color}">
     <span class="boon-num">${i + 1}</span>
     <span class="boon-icon">${iconHtml(b.icon || '✨')}</span>
@@ -1587,10 +1621,11 @@ function fillGameover() {
   const endless = game.isEndless();
   const best = game.meta.bestScore || 0;
   // One score list for every run. A run played on into Endless shows its Endless level.
+  const waveInLevel = ((Math.max(1, game.wave) - 1) % WAVES_PER_LEVEL) + 1;
   fillStats(el.gameoverStats, [
     ['Level Reached', `${Math.max(1, game.level || 1)}${endless ? ' · Endless' : ''}`],
-    ['Wave Reached', Math.max(1, game.wave)],
-    ['Best Wave', game.meta.bestWave || 0],
+    ['Wave Reached', `${waveInLevel}/${game.wavesPerLevel ? game.wavesPerLevel() : WAVES_PER_LEVEL}`],
+    ['Furthest Level', `${furthestLevel(game.meta)}`],
     ['Bosses Slain', game.run.bosses || 0],
     ['Foes Felled', game.run.kills],
     ['Time In The Pit', niceTime(game.run.time)],
@@ -1605,7 +1640,7 @@ function fillGameover() {
     const rows = scores.slice(0, 5);
     const youIdx = scores.findIndex((s) => s.you);
     if (youIdx > rows.length - 1) rows.push(scores[youIdx]); // current run sits below the top 5
-    const note = game.run.practice ? '<div class="scores-empty">Practice run (Infinite Money ON): not ranked.</div>' : '';
+    const note = game.run.practice ? '<div class="scores-empty">Practice run: not ranked.</div>' : '';
     const html = note + rows.map((s) => scoreRowHtml(s, scores.indexOf(s) + 1, { tagYou: true })).join('');
     el.gameoverScores.innerHTML = html;
     el.gameoverScores.classList.toggle('hidden', !html);
@@ -1617,7 +1652,8 @@ function fillGameover() {
 function fillVictory() {
   const r = game.run;
   if (el.victoryEyebrow) el.victoryEyebrow.textContent = r.firstVictory ? 'THE PIT IS SILENT · FIRST CLEAR' : 'THE PIT IS SILENT';
-  if (el.victorySub) el.victorySub.textContent = 'You beat the final world. Continue into Endless with your whole run, or leave to the title.';
+  if (el.victorySub) el.victorySub.textContent = 'The final boss falls. The pit goes quiet — for now.';
+  if (el.victoryUnlocks) el.victoryUnlocks.classList.toggle('hidden', !r.firstVictory);
   if (el.victoryStats) fillStats(el.victoryStats, [
     ['Foes Felled', r.kills || 0],
     ['Bosses Slain', r.bosses || 0],
@@ -1706,7 +1742,7 @@ function updateHud() {
   } else {
     const wd = worldForLevel(lvlNow);
     const bossTag = wdef && wdef.bossWave ? (wd.final ? ' · FINAL BOSS' : ' · BOSS') : '';
-    setText(el.waveLabel, `WORLD ${wd.id} · LEVEL ${levelInWorld(lvlNow)}/${WORLD_LEVELS} · WAVE ${stgNow}/${g.wavesPerLevel()}${bossTag}`);
+    setText(el.waveLabel, `WORLD ${wd.id} · LEVEL ${lvlNow} · WAVE ${stgNow}/${g.wavesPerLevel()}${bossTag}`);
     setText(el.waveName, wdef ? wdef.name : '');
   }
   const foes = g.queue.length + g.enemies.length + (g.pendingBoss ? 1 : 0);
@@ -1732,7 +1768,7 @@ function updateHud() {
     if (ui.lastBossKey !== key) {
       ui.lastBossKey = key;
       el.bossName.textContent = boss.def.name;
-      if (el.bossWeak) el.bossWeak.textContent = boss.def.weakLabel ? `${boss.def.strName || ''}${boss.def.strName ? ' · ' : ''}Weakness — ${boss.def.weakLabel}` : '';
+      if (el.bossWeak) el.bossWeak.textContent = bossBarLine(boss.def);
       el.bossBar.classList.toggle('enraged', boss.enraged);
     }
     setText(el.bossHpText, `${Math.max(0, Math.ceil(boss.hp))} / ${boss.maxHp}`);
@@ -1741,13 +1777,13 @@ function updateHud() {
     ui.lastBossKey = '';
   }
 
-  // Weapon card (one weapon per run, bought from the smithy)
+  // Weapon card (one weapon per run, bought from the shop)
   if (ui.lastWeapon !== g.weapon.type) {
     ui.lastWeapon = g.weapon.type;
     const wDef = g.weapon.def;
     if (el.weaponIcon) el.weaponIcon.innerHTML = iconHtml(wDef.icon || '🔨');
     if (el.weaponName) el.weaponName.textContent = wDef.name;
-    if (el.weaponPerk) el.weaponPerk.textContent = wDef.perk || 'Spinning chain weapon';
+    if (el.weaponPerk) el.weaponPerk.textContent = wDef.tag || 'Spinning chain weapon';
     if (el.weaponCard) el.weaponCard.dataset.detail = `weapon:${g.weapon.type}`;
   }
 
@@ -1755,7 +1791,6 @@ function updateHud() {
   if (slowHud) {
   const w = g.weapon;
   const spinPct = Math.round(w.spin * 100);
-  const frenzyOn = p.buffs.frenzy > 0;
   const tier = w.tier();
   setWidth(el.momFill, spinPct);
   if (el.momFill.dataset.tier !== tier.id) el.momFill.dataset.tier = tier.id;
@@ -1771,52 +1806,57 @@ function updateHud() {
   const clankFlip = w.clankDir > 0 ? '↻' : '↺';
   const clankLive = w.clankT > 0 && w.stun > 0;
   const dirArrow = g.spinDir > 0 ? '↻' : '↺';
-  let hint;
-  if (clankLive) hint = `CLANK! Switch spin ${clankFlip} to keep momentum!`;
-  else if (w.wipeT > 0) hint = `${w.wipeWhat} wiped your momentum!`;
-  else if (w.stun > 0) hint = 'Recovering — momentum will build again!';
-  else if (frenzyOn) hint = 'FRENZY! Momentum does not fade · +8% swing speed';
-  else if (w.reversalT > 0) hint = `REVERSAL! +${Math.round((stats.reversalBonus ?? 0.25) * 100)}% backswing — hit now!`;
-  else hint = `Spin builds momentum · ${dirArrow}`;
+  const hint = w.stun > 0 ? 'Recovering…' : `Spin builds momentum · ${dirArrow}`;
   setText(el.momHint, hint);
 
-  // Big alert strip: each kind of event gets its big explanation only the FIRST time
-  // in a run. After that, the in-world text and the HUD/canvas cues carry it.
+  // Top notice strip: one sentence per event, every time. The same sentence
+  // shows big only the first time its event id is seen in this run.
   let alertText = '';
   let alertTone = '';
+  let alertSmall = false;
   const inArena = st === 'playing' || st === 'clearing';
-  if (inArena) {
+  if (!inArena) {
+    ui.alertHold = null;
+    ui.noticeStrip = null;
+    ui.lastNoticeObj = null;
+  } else {
     const nowMs = performance.now();
+    const seen = g.run.seenAlerts || (g.run.seenAlerts = {});
+    const n = g.notice;
+    if (n && n.t > 0 && n !== ui.lastNoticeObj) {
+      ui.lastNoticeObj = n;
+      const key = n.id || `notice:${n.text}`;
+      const ms = Math.max(600, (n.maxT || n.t || 1.6) * 1000);
+      if (!seen[key]) {
+        seen[key] = true;
+        ui.alertHold = { text: n.text, tone: n.tone || 'info', until: nowMs + ms };
+        ui.noticeStrip = null;
+      } else if (!n.onceOnly) {
+        ui.noticeStrip = { text: n.text, tone: n.tone || 'info', until: nowMs + Math.min(ms, 1800) };
+      }
+    }
     if (ui.alertHold && nowMs < ui.alertHold.until) {
       alertText = ui.alertHold.text;
       alertTone = ui.alertHold.tone;
     } else {
       ui.alertHold = null;
-      const seen = g.run.seenAlerts || (g.run.seenAlerts = {});
-      const once = (key, text, tone, holdMs = 1600) => {
-        if (seen[key]) return;
-        seen[key] = true;
-        alertText = text;
-        alertTone = tone;
-        ui.alertHold = { text, tone, until: nowMs + holdMs };
-      };
-      if (clankLive) once('clang', `CLANK! SWITCH SPIN ${clankFlip} NOW TO KEEP MOMENTUM!`, 'clank');
-      else if (w.wipeT > 0) once('clang', `CLANG! ${w.wipeWhat} wiped your momentum.`, 'wipe');
-      else if (g.notice && g.notice.t > 0) {
-        const tone = g.notice.tone || 'info';
-        once(tone === 'wipe' ? 'clang' : `notice:${tone}`, g.notice.text, tone);
+      if (ui.noticeStrip && nowMs < ui.noticeStrip.until) {
+        alertText = ui.noticeStrip.text;
+        alertTone = ui.noticeStrip.tone;
+        alertSmall = true;
+      } else {
+        ui.noticeStrip = null;
       }
-      else if (w.reversalT > 0) once('reversal', `REVERSAL! +${Math.round((stats.reversalBonus ?? 0.25) * 100)}% backswing damage`, 'reversal');
     }
   }
-  setSpinAlert(alertText, alertTone);
+  setSpinAlert(alertText, alertTone, alertSmall);
 
   // Buffs
   let buffs = '';
   if (p.buffs.frenzy > 0) buffs += `<span class="buff-chip frenzy">🔥 FRENZY ${Math.ceil(p.buffs.frenzy)}s</span>`;
   if (p.buffs.aegis > 0) buffs += `<span class="buff-chip aegis">🛡 AEGIS ${Math.ceil(p.buffs.aegis)}s</span>`;
   if (w.reversalT > 0) buffs += `<span class="buff-chip reversal">↺ REVERSAL +${Math.round((stats.reversalBonus ?? 0.25) * 100)}% ${Math.ceil(w.reversalT)}s</span>`;
-  if (clankLive) buffs += `<span class="buff-chip clank">${clankFlip} SWITCH NOW ${w.clankT.toFixed(1)}s</span>`;
+  if (clankLive) buffs += `<span class="buff-chip clank">${clankFlip} SWITCH ${w.clankT.toFixed(1)}s</span>`;
   if (p.wardCharges > 0) buffs += `<span class="buff-chip ward">🛡 WARD ×${p.wardCharges}</span>`;
   // Live-play boosts: combo and timed boosts from kills, coins, dashes and parries.
   if (p.combo > 1) buffs += `<span class="buff-chip combo">⚔ COMBO ×${p.combo} +${Math.round(Math.min(0.2, (p.combo - 1) * 0.025) * 100)}%</span>`;
@@ -1824,7 +1864,7 @@ function updateHud() {
   for (const id of ['hunt', 'rhythm', 'dash', 'parry', 'turn']) {
     const b = p.boosts && p.boosts[id];
     if (!b || b.t <= 0) continue;
-    const label = id === 'hunt' ? 'HUNT' : id === 'rhythm' ? 'RHYTHM' : id === 'dash' ? 'DASH RUSH' : id === 'parry' ? 'PARRY' : 'SNAP';
+    const label = id === 'hunt' ? 'BLOOD DRUM' : id === 'rhythm' ? 'BATTLE RHYTHM' : id === 'dash' ? 'WINDCHASER' : id === 'parry' ? 'PARRY' : 'TURN';
     const cls = id === 'hunt' ? 'hunt' : id === 'rhythm' ? 'rhythm' : id === 'dash' ? 'dashb' : id === 'parry' ? 'parryb' : 'turn';
     buffs += `<span class="buff-chip ${cls}">${label}${b.stacks > 1 ? ` ×${b.stacks}` : ''} ${Math.ceil(b.t)}s</span>`;
   }
@@ -1937,36 +1977,6 @@ function updateHud() {
 let detailOpen = false;
 let detailResume = false;
 
-// Labels and number styles for the stat keys shown in the detail panel.
-// kind: 'pct' = share (×100 + %), 'flat' = plain number, 'sec' = seconds, 'flag' = yes.
-const MOD_INFO = {
-  maxHp: ['Max HP', 'flat'], armor: ['Armor', 'flat'], moveMult: ['Move speed', 'pct'], thorns: ['Thorns damage', 'flat'],
-  startWard: ['Ward charge each wave', 'flat'], healMult: ['Healing received', 'pct'], burn: ['Burn damage per second', 'flat'],
-  hurtNova: ['Fire burst damage when hurt', 'burst'], dodge: ['Dodge chance', 'pct'], spellMult: ['Magic power', 'pct'],
-  shock: ['Chain shock targets', 'flat'], shockDmg: ['Chain shock damage', 'flat'], chill: ['Chill slow', 'pct'],
-  critChance: ['Crit chance', 'pct'], critMult: ['Crit damage', 'pct'], luck: ['Luck', 'flat'], coinMult: ['Coins from kills', 'pct'],
-  magnet: ['Pickup reach', 'flat'], dropMult: ['Power-up drops', 'pct'], interestCap: ['Interest cap', 'flat'],
-  spinRateMult: ['Momentum build', 'pct'], headSizeMult: ['Weapon head size', 'pct'], damageMult: ['Weapon damage', 'pct'],
-  knockMult: ['Knockback', 'pct'], spellCdMult: ['Magic recharge time', 'pct'], dashCdMult: ['Dash cooldown', 'pct'],
-  freeRerolls: ['Free shop rerolls per visit', 'flat'], shopMult: ['Shop prices', 'pct'], dashCrit: ['First hit after a dash crits', 'flag'],
-  hitCdCut: ['Repeat hits land sooner', 'pct'], maxOmegaMult: ['Max swing speed', 'pct'], hiltDamage: ['Hilt damage', 'pct'],
-  burnBonus: ['Damage to burning foes', 'pct'], chillBonus: ['Damage to chilled foes', 'pct'], shockRange: ['Chain shock reach', 'pct'],
-  execute: ['Damage to foes below 30% HP', 'pct'], dashBoost: ['Swing speed after a dash', 'pct'], hunt: ['Kill stacks (damage and speed)', 'flat'],
-  reversalKeep: ['Momentum kept on a reversal', 'pct'], reverseRush: ['Turn momentum build', 'pct'], miniInner: ['Whirl blades', 'flat'],
-  miniInnerDmg: ['Whirl blade damage', 'pct'], miniOuter: ['Comet orbs', 'flat'], miniOuterDmg: ['Comet orb damage', 'pct'],
-  echoStun: ['Stun every 4th hit', 'sec'], doubleStrike: ['Double strike chance', 'pct'], revBurst: ['Reversal burst damage', 'pct'],
-  deathChill: ['Chill on kill', 'pct'], hiltFragile: ['Hilt hits hurt you', 'flag'],
-};
-
-function fmtModValue(key, v) {
-  const kind = (MOD_INFO[key] || [key, 'flat'])[1];
-  if (kind === 'pct') return `${v >= 0 ? '+' : ''}${fmtNum(v * 100)}%`;
-  if (kind === 'sec') return `${fmtNum(v)}s`;
-  if (kind === 'burst') return `${fmtNum(24 * v)} damage`;
-  if (kind === 'flag') return 'Yes';
-  return `${v >= 0 ? '+' : ''}${fmtNum(v)}`;
-}
-
 function detailRow(label, value) {
   return `<div class="dt-row"><span>${label}</span><b>${value}</b></div>`;
 }
@@ -1996,21 +2006,21 @@ function buildDetailHtml(kind, id) {
     const rows = [
       ['Base damage', fmtNum(base)],
       ['Hit damage (full spin, max speed)', fmtNum(hitMax)],
-      ['Crit chance', `${fmtNum(critC * 100)}%`], ['Crit damage', `×${fmtNum(critM)}`],
-      ['Max hit reach', `${fmtNum(ARM_LEN + w.baseLength + (w.headRadius || 0) * (s.headSizeMult ?? 1))} px`],
-      ['Max swing speed', `${fmtNum(w.maxOmega * (s.maxOmegaMult ?? 1))} rad/s`],
+      ['Crit chance', `${fmtNum(critC * 100)}%`], ['Crit multiplier', `×${fmtNum(critM)}`],
+      ['Max hit reach', `${fmtNum(ARM_LEN + w.baseLength + (w.headRadius || 0) * (s.headSizeMult ?? 1))}`],
+      ['Max swing speed', `${fmtNum(w.maxOmega * (s.maxOmegaMult ?? 1))}`],
       ['Spin-up to full', `${fmtNum((w.spinUp || 3) / (s.spinRateMult ?? 1))}s`],
     ];
     if (w.bonusVs) {
       if (w.bonusVs.golem) rows.push(['Damage to golems', `×${fmtNum(w.bonusVs.golem)} (${fmtNum(hitMax * (s.golemMult ?? 1) * w.bonusVs.golem)} per hit)`]);
       if (w.bonusVs.pillar) rows.push(['Damage to pillars', `×${fmtNum(w.bonusVs.pillar)} (${fmtNum(hitMax * (s.pillarMult ?? 1) * w.bonusVs.pillar)} per hit)`]);
     }
-    if (w.blade) rows.push(['Blade edge', 'hits every foe along the blade']);
-    if (w.dualHead) rows.push(['Second head damage', `${Math.round((w.headDamageMult || 0.62) * 100)}% per head`]);
+    if (w.blade) rows.push(['Blade edge', 'Whole edge hits']);
+    if (w.dualHead) rows.push(['Second head damage', `${Math.round((w.headDamageMult || 0.62) * 100)}% (main 100%)`]);
     if (w.quakeRing) rows.push(['Shock ring at INFERNO', `${Math.round(w.quakeRing.mult * 100)}% damage, radius ${w.quakeRing.radius}, every ${fmtNum(w.quakeRing.cd)}s`]);
     if (w.wave) rows.push(['Crescent wave at 50%+ momentum', `${Math.round(w.wave.mult * 100)}% damage, pierces ${w.wave.pierce} foes`]);
-    return head(w.icon, off ? 'OFF-HAND WEAPON · TWIN WIELD' : 'WEAPON', w.name, `${wr.name} · Lv ${wlvl} · ${w.tag || 'Chain weapon'}`)
-      + `<p class="dt-desc">${w.desc}</p><p class="dt-perk">${w.perk || ''}</p>`
+    return head(w.icon, off ? 'OFF-HAND WEAPON · TWIN WIELD' : 'WEAPON', w.name, `${wr.name} · Lv ${wlvl} / ${WEAPON_MAX_LEVEL} · ${w.tag || 'Chain weapon'}`)
+      + `<p class="dt-desc">${w.desc}</p>`
       + `<div class="dt-stats">${rows.map(([a, b]) => detailRow(a, b)).join('')}</div>`;
   }
   if (kind === 'gear') {
@@ -2019,21 +2029,22 @@ function buildDetailHtml(kind, id) {
     const gi = g.gearInfo ? g.gearInfo(id) : { r: 'common', lvl: 1 };
     const rr = RARITY_BY_ID[gi.r] || RARITY_BY_ID.common;
     const slotName = def.kind === 'armor' ? `${SLOT_LABEL[def.slot] || 'Chest'} armor` : 'Item';
+    const luckNote = id === 'lucky_clover' ? '<p class="dt-desc">Luck raises card rarity, chest and power-up drops, and crit chance.</p>' : '';
     return head(def.icon, slotName.toUpperCase(), def.name, `${rr.name} · Lv ${gi.lvl} / ${GEAR_MAX_LEVEL}`)
-      + `<p class="dt-desc">${gearDesc(def, gi.r, gi.lvl)}</p>`;
+      + `<p class="dt-desc">${gearDesc(def, gi.r, gi.lvl)}</p>${luckNote}`;
   }
   if (kind === 'perk') {
     const per = PERK_BY_ID[id];
     if (!per) return null;
     const n = (r.perks || {})[id] || 1;
     return head(per.icon, 'PERK', per.name, `Owned ×${n}`)
-      + `<p class="dt-desc">${scaledDesc(per.desc, 1)}</p>`;
+      + `<p class="dt-desc">Per copy (base): ${scaledDesc(per.desc, 1)}</p>`;
   }
   if (kind === 'spell') {
     const sp = SPELLS.find((x) => x.id === id);
     if (!sp) return null;
     const lv = (r.spells || {})[id] || 1;
-    return head(sp.icon, 'MAGIC ABILITY', sp.name, `Lv ${lv}`)
+    return head(sp.icon, 'SPELL', sp.name, `Lv ${lv}`)
       + `<p class="dt-desc">${spellEffectText(id, lv)}</p>`;
   }
   return null;
@@ -2319,7 +2330,7 @@ function tickFps(now) {
   const fps = Math.round((fpsFrames * 1000) / span);
   fpsFrames = 0;
   fpsSince = now;
-  if (!el.fps) return;
+  if (!el.fps || !DEBUG) return;
   // Touch devices run at 30 FPS on purpose, so 30 is their full-green rate.
   const full = touchMode ? 30 : 60;
   el.fps.textContent = `${fps} FPS`;

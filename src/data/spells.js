@@ -1,22 +1,22 @@
 import { fmtNum } from '../core.js';
 
-/** Magic abilities. Unlimited slots, always one in every shop. One of the big-impact
- *  buys, so the costs are high (about 22-27 coins at the shop's 1/4 gold scale).
+/** Spells. Unlimited slots, always one in every shop. One of the big-impact
+ *  buys, so the costs are high (about 22-27 gold at the shop's 1/4 gold scale).
  *  Duplicates level them up. Every level makes the spell stronger: the numbers
  *  below mirror Game.updateSpells and the kill effects, so cards show the real
  *  effect of the level being offered. */
 export const SPELLS = [
-  { id: 'ember', name: 'Ember Spark', icon: '🔥', cost: 92, desc: 'Fires a homing spark at the nearest foe every few seconds.' },
-  { id: 'frost', name: 'Frost Halo', icon: '❄️', cost: 88, desc: 'Slows foes that come close to you.' },
-  { id: 'bolt', name: 'Chain Lightning', icon: '⚡', cost: 100, desc: 'Zaps the nearest foe, then arcs to foes near it.' },
-  { id: 'ward', name: 'Guard Ward', icon: '🧿', cost: 100, desc: 'Builds a Ward charge that blocks one hit, then recharges.' },
-  { id: 'pulse', name: 'Rift Pulse', icon: '💠', cost: 104, desc: 'A shockwave that damages nearby foes and pillars. It turns nearby shots into parries.' },
-  { id: 'aura', name: 'Whirl Aura', icon: '🌪️', cost: 96, desc: 'Damages foes that stay close to you.' },
-  { id: 'leech', name: 'Leech Rune', icon: '🩸', cost: 86, desc: 'Kills restore a little HP. Higher levels restore more.' },
-  { id: 'thorns', name: 'Thorn Sigil', icon: '🌵', cost: 86, desc: 'Foes that hurt you take damage back.' },
-  { id: 'meteor', name: 'Starfall', icon: '🌠', cost: 108, desc: 'Calls a falling star onto the thickest group of foes. It hits foes and pillars in a wide circle.' },
-  { id: 'bloom', name: 'Grave Bloom', icon: '🌺', cost: 92, desc: 'Slain foes burst into a toxic bloom that hurts foes near them.' },
-  { id: 'bladestep', name: 'Razor Dash', icon: '💫', cost: 96, desc: 'Your dash cuts every foe it passes through.' },
+  { id: 'ember', name: 'Ember Spark', icon: '🔥', cost: 92 },
+  { id: 'frost', name: 'Frost Halo', icon: '❄️', cost: 88 },
+  { id: 'bolt', name: 'Chain Lightning', icon: '⚡', cost: 100 },
+  { id: 'ward', name: 'Guard Ward', icon: '🧿', cost: 100 },
+  { id: 'pulse', name: 'Rift Pulse', icon: '💠', cost: 104 },
+  { id: 'aura', name: 'Whirl Aura', icon: '🌪️', cost: 96 },
+  { id: 'leech', name: 'Leech Rune', icon: '🩸', cost: 86 },
+  { id: 'thorns', name: 'Thorn Sigil', icon: '🌵', cost: 86 },
+  { id: 'meteor', name: 'Starfall', icon: '🌠', cost: 108 },
+  { id: 'bloom', name: 'Grave Bloom', icon: '🌺', cost: 92 },
+  { id: 'bladestep', name: 'Razor Dash', icon: '💫', cost: 96 },
 ];
 
 export const SPELL_BY_ID = {};
@@ -48,9 +48,9 @@ export const SPELL_FX = {
 const FIELD_DEF = {
   dmg: ['Damage', (v) => fmtNum(r1(v))],
   cd: ['Cooldown', (v) => secs(v)],
-  range: ['Range', (v) => `${Math.round(v)} px`],
+  range: ['Range', (v) => `${Math.round(v)}`],
   slow: ['Slow', (v) => pct(1 - v)],
-  arcs: ['Extra targets', (v) => `${Math.round(v)}`],
+  arcs: ['Extra foes', (v) => `${Math.round(v)}`],
   charges: ['Ward charges', (v) => `${Math.round(v)}`],
   heal: ['Heal per kill', (v) => `${fmtNum(r1(v))} HP`],
 };
@@ -65,17 +65,17 @@ export function spellEffectText(id, lvl) {
   const L = Math.max(1, Math.floor(lvl || 1));
   const f = spellFx(id, L);
   switch (id) {
-    case 'ember': return `Fires a homing spark at the nearest foe every ${secs(f.cd)}. Damage ${fmtNum(r1(f.dmg))}.`;
-    case 'frost': return `Slows foes within ${Math.round(f.range)} px by ${pct(1 - f.slow)}.`;
-    case 'bolt': return `Zaps the nearest foe for ${fmtNum(r1(f.dmg))}, then arcs to ${f.arcs} more ${f.arcs === 1 ? 'foe' : 'foes'}. Cooldown ${secs(f.cd)}.`;
-    case 'ward': return `Builds ${f.charges} Ward ${f.charges === 1 ? 'charge' : 'charges'} that block one hit each. Recharge ${secs(f.cd)}.`;
-    case 'pulse': return `Shockwave: ${fmtNum(r1(f.dmg))} damage in ${Math.round(f.range)} px, breaks pillars and turns shots into parries. Cooldown ${secs(f.cd)}.`;
-    case 'aura': return `Deals ${fmtNum(r1(f.dmg))} damage every 0.55s to foes within ${Math.round(f.range)} px.`;
+    case 'ember': return `Fires a homing spark at the nearest foe for ${fmtNum(r1(f.dmg))} damage every ${secs(f.cd)}.`;
+    case 'frost': return `Slows foes within ${Math.round(f.range)} by ${pct(1 - f.slow)}.`;
+    case 'bolt': return `Zaps the nearest foe for ${fmtNum(r1(f.dmg))} damage, then arcs to ${f.arcs} more ${f.arcs === 1 ? 'foe' : 'foes'}. Cooldown ${secs(f.cd)}.`;
+    case 'ward': return `Builds ${f.charges} Ward ${f.charges === 1 ? 'charge that blocks' : 'charges that each block'} one hit. Recharges in ${secs(f.cd)}.`;
+    case 'pulse': return `Shockwave: ${fmtNum(r1(f.dmg))} damage within ${Math.round(f.range)} (60% to pillars). Parries nearby shots; heavy shots need Void Breaker. Cooldown ${secs(f.cd)}.`;
+    case 'aura': return `Deals ${fmtNum(r1(f.dmg))} damage every 0.55s to foes within ${Math.round(f.range)}.`;
     case 'leech': return `Kills restore ${fmtNum(r1(f.heal))} HP.`;
-    case 'thorns': return `Foes that hurt you take ${fmtNum(r1(f.dmg))} damage back.`;
-    case 'meteor': return `Starfall: ${fmtNum(r1(f.dmg))} damage in a ${Math.round(f.range)} px circle around the thickest group. Cooldown ${secs(f.cd)}.`;
-    case 'bloom': return `Slain foes burst: ${fmtNum(r1(f.dmg))} damage within ${Math.round(f.range)} px.`;
-    case 'bladestep': return `Your dash cuts every foe it passes for ${fmtNum(r1(f.dmg))} damage.`;
+    case 'thorns': return `Foes that touch you take ${fmtNum(r1(f.dmg))} damage.`;
+    case 'meteor': return `Calls a star onto the thickest group: ${fmtNum(r1(f.dmg))} damage in a ${Math.round(f.range)} circle. Hits foes and pillars. Cooldown ${secs(f.cd)}.`;
+    case 'bloom': return `Slain foes burst for ${fmtNum(r1(f.dmg))} damage to foes within ${Math.round(f.range)}.`;
+    case 'bladestep': return `Your dash cuts every foe it passes through for ${fmtNum(r1(f.dmg))} damage.`;
     default: return '';
   }
 }
@@ -87,7 +87,8 @@ export function spellUpgradeText(id, fromLvl, toLvl = fromLvl + 1) {
   for (const k of Object.keys(a)) {
     if (Math.abs(a[k] - b[k]) < 1e-9) continue;
     const def = FIELD_DEF[k] || [k, (v) => fmtNum(v)];
-    parts.push(`${def[0]} ${def[1](a[k])} → ${def[1](b[k])}`);
+    const label = id === 'ward' && k === 'cd' ? 'Recharge' : def[0];
+    parts.push(`${label} ${def[1](a[k])} → ${def[1](b[k])}`);
   }
   return parts.length ? parts.join(' · ') : '';
 }
@@ -98,5 +99,6 @@ export function spellCardDesc(id, curLvl, addLvls = 1) {
   const cur = Math.max(0, Math.floor(curLvl || 0));
   const add = Math.max(1, Math.floor(addLvls || 1));
   const lvl = cur + add;
-  return `Lv ${lvl}: ${spellEffectText(id, lvl)}`;
+  const effect = spellEffectText(id, lvl);
+  return cur > 0 ? `At Lv ${lvl}: ${effect}` : effect;
 }

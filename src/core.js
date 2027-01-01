@@ -104,8 +104,10 @@ export function fmtNum(n) {
 export function scaledDesc(tpl, eff = 1) {
   // Max HP and instant HP heals are always whole numbers, so round those tokens
   // to match the real effect ("+{45} max HP", "Heal {25} HP now").
-  return String(tpl || '').replace(/\{(-?[\d.]+)\}(\s*(?:max HP\b|HP now\b))?/g, (_, n, whole) => {
-    const v = Number(n) * eff;
+  // A token may carry a cap after '?': {25?70} shows min(25 * eff, 70).
+  return String(tpl || '').replace(/\{(-?[\d.]+)(?:\?(-?[\d.]+))?\}(\s*(?:max HP\b|HP now\b))?/g, (_, n, cap, whole) => {
+    let v = Number(n) * eff;
+    if (cap !== undefined) v = Math.min(v, Number(cap));
     return (whole ? String(Math.round(v)) : fmtNum(v)) + (whole || '');
   });
 }

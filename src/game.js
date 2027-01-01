@@ -269,6 +269,7 @@ export class Game {
     this.lastLevelTime = 0;
     this.shopRerolls = 0;
     this.notice = null;
+    this.noticeOnce = new Set();
     this.chestContext = 'level'; // 'wave' = chest after a mid-level wave, 'level' = after the reward pick
     this.levelClearBonus = null;
     this.rewardChoices = null;
@@ -385,6 +386,7 @@ export class Game {
   }
 
   startRun(opts = {}) {
+    this.noticeOnce = new Set();
     this.newRun(!!(opts && opts.endless));
     this.startWave(1, { newLevel: true });
   }
@@ -975,6 +977,14 @@ export class Game {
       armorBroken: false, armorStage: 0, armorFlash: 0, armorHp: 0, armorMax: 0, slowT: 0, slowMult: 1,
       burnT: 0, burnDps: 0, burnTick: 0, hiltCd: 0, reinforced: false,
     };
+    // First meeting with a foe type (or a boss): explain its one special move
+    // once per run, before the player has to react to it.
+    if (!isBoss && !opts.summoned && def.alert) {
+      this.setNotice(def.alert, 2.2, 'info', `enemy:${type}`, true);
+    }
+    if (isBoss && def.moveBlurb) {
+      this.setNotice(`${def.name}: ${def.moveBlurb}`, 2.2, 'info', `boss:${def.id || def.name}`, true);
+    }
     // Reinforced variant: only light foes that can normally be interrupted, and
     // never bosses, raised minions or summons. A Reinforced foe glows steel-blue
     // and finishes its attacks no matter how often it is hit.
@@ -1130,19 +1140,19 @@ export class Game {
       this.weapon.justReversed = false;
       if (this.tutorial) this.tutorial.reversalSeen = true;
       this.addText(p.x, p.y - 50, 'REVERSAL!', '#ffd166', { size: 19, life: 0.65, outline: '#3a2600', pop: true });
+      this.setNotice(`REVERSAL! +${Math.round((stats.reversalBonus ?? 0.25) * 100)}% damage for ${fmtNum(stats.reversalWindow ?? 0.5)}s, and you keep ${Math.round((stats.reversalKeep ?? 0.8) * 100)}% of your momentum.`, 1.8, 'reversal', 'reversal', true);
       this.addBurst(p.x, p.y, 7, { color: '#ffd166', speed: 170, size: 3.2, life: 0.28, glow: true });
       this.audio.swing();
       if ((stats.revBurst || 0) > 0 && this.revBurstCd <= 0) this.reversalBurst();
     }
     if (this.weapon.justRecovered) {
-      this.addText(p.x, p.y - 52, 'REBOUND!', '#8ff5ff', { size: 21, life: 0.75, outline: '#08283a', pop: true });
+      this.addText(p.x, p.y - 52, 'REVERSAL!', '#8ff5ff', { size: 21, life: 0.75, outline: '#08283a', pop: true });
       this.addBurst(p.x, p.y, 12, { color: '#8ff5ff', speed: 210, size: 3.6, life: 0.35, glow: true });
       this.audio.parry();
     }
     // Wrist Snap / Swivel Hook: a direction change gives a short burst of momentum build.
     if (this.weapon.justTurned && (stats.reverseRush || 0) > 0) {
       this.addBoost('turn', { spinRate: stats.reverseRush }, 1.5);
-      this.addText(p.x, p.y - 44, 'SNAP!', '#8ff5ff', { size: 15, life: 0.5, outline: '#08283a' });
     }
     // Twin Wield: the off-hand weapon spins on its own and follows the same input.
     if (this.offhand) {
@@ -1326,8 +1336,12 @@ export class Game {
     this.audio.dash();
   }
 
-  setNotice(text, time = 1.6, tone = 'info') {
-    this.notice = { text, t: time, maxT: time, tone };
+  setNotice(text, time = 1.6, tone = 'info', id = '', onceOnly = false) {
+    if (onceOnly) {
+      if (this.noticeOnce.has(id)) return;
+      this.noticeOnce.add(id);
+    }
+    this.notice = { text, t: time, maxT: time, tone, id, onceOnly };
   }
 
   /* ------------------------------------------------------------------ */
@@ -1589,7 +1603,7 @@ export class Game {
     const o = this.rewardChoices[index];
     if (!o) return false;
     this.applyPerk(o.id, o.eff || 1);
-    this.rewardMsg = `Reward: ${o.name} perk gained (owned ×${this.run.perks[o.id]}).`;
+    this.rewardMsg = `Chose ${o.name} (owned ×${this.run.perks[o.id]}).`;
     this.rewardChoices = null;
     this.openShop();
     return true;
@@ -1675,7 +1689,7 @@ export class Game {
       return {
         kind, id: def.id, ...(kind === 'armor' ? { slot: def.slot } : {}), upgrade: true, rarity: nextR, eff: rr.eff,
         name: def.name, icon: def.icon, level: nextLvl, cost: 0,
-        desc: `Upgrade to ${rr.name} Lv ${nextLvl}: ${gearDesc(def, nextR, nextLvl)}`,
+        desc: gearDesc(def, nextR, nextLvl),
       };
     }
     // Fixed-mod gear never improves with rarity, so it always comes at Common.
@@ -1737,8 +1751,9 @@ export class Game {
       const W = WEAPONS[off ? this.run.weapon2 : this.run.weapon];
       const curLvl = off ? (this.run.weapon2Level || 1) : wlvl;
       const curR = off ? (this.run.weapon2Rarity || 'common') : (this.run.weaponRarity || 'common');
+      const curBase = weaponBaseFor(W, curR, curLvl);
       const nextBase = weaponBaseFor(W, curR, curLvl + 1);
-      return { kind: 'weapon', id: W.id, upgrade: true, hand: forgeHand, rarity: 'common', eff: 1, name: W.name, icon: W.icon, desc: `${off ? 'Off-hand' : 'Main'} weapon +${fmtNum(WEAPON_LEVEL_STEP * 100)}% base damage. Base damage becomes ${fmtNum(nextBase)}.`, cost: 0 };
+      return { kind: 'weapon', id: W.id, upgrade: true, hand: forgeHand, weaponLevel: curLvl, rarity: 'common', eff: 1, name: W.name, icon: W.icon, desc: `${off ? 'Off-hand' : 'Main hand'}: Lv ${curLvl} → ${curLvl + 1}. Base damage ${fmtNum(curBase)} → ${fmtNum(nextBase)}.`, cost: 0 };
     }
     const chestOff = this.hasTwinWield() ? this.run.weapon2 : null;
     const others = wPool.filter((id) => id !== this.run.weapon && id !== chestOff);
@@ -1789,7 +1804,7 @@ export class Game {
     let msg = `Chest: ${o.name}.`;
     if (o.kind === 'perk') {
       this.applyPerk(o.id, eff);
-      msg = `Chest: ${o.name} perk gained (owned ×${this.run.perks[o.id]}).`;
+      msg = `Chest: ${o.name} (owned ×${this.run.perks[o.id]}).`;
     } else if (o.kind === 'armor' || o.kind === 'item') {
       const r = this.equipGear(o.kind, o.id, o.kind === 'item' ? replaceIndex : -1, o.rarity);
       if (r && r.maxed) {
@@ -1799,28 +1814,27 @@ export class Game {
         this.run.score += gold * 2;
         msg = `Chest: ${o.name} is already Lv ${r.lvl} (max). Converted to ${gold} gold.`;
       } else if (r && r.upgraded) {
-        const rarName = (RARITY_BY_ID[r.rarity] || RARITY_BY_ID.common).name;
-        msg = `Chest: ${o.name} upgraded to ${rarName} Lv ${r.lvl}!`;
-      } else if (r && r.replaced) msg = `Chest: ${o.name} equipped (dropped ${r.replaced}).`;
+        msg = `Chest: ${o.name} upgraded to Lv ${r.lvl}.`;
+      } else if (r && r.replaced) msg = `Chest: ${o.name} equipped.`;
       else msg = `Chest: ${o.name} equipped.`;
     } else if (o.kind === 'spell') {
       const add = eff >= 2 ? 2 : 1;
       this.run.spells[o.id] = (this.run.spells[o.id] || 0) + add;
-      msg = `Chest: ${o.name} learned (Lv ${this.run.spells[o.id]}).`;
+      msg = `Chest: ${o.name} (Lv ${this.run.spells[o.id]}).`;
     } else if (o.kind === 'weapon') {
       if (o.upgrade) {
         const h = o.hand || 'main';
         this.upgradeWeapon(h);
-        msg = `Chest: ${o.name} forged: ${h === 'off' ? 'off-hand' : 'main'} Lv ${h === 'off' ? this.run.weapon2Level : this.run.weaponLevel}.`;
-      } else if (hand === 'off' && this.hasTwinWield() && this.run.weapon2) { this.equipOffhand(o.id, o.rarity, 1); msg = `Chest: ${o.name} equipped in your off hand!`; }
-      else if (this.hasTwinWield() && !this.run.weapon2) { this.equipOffhand(o.id, o.rarity, 1); msg = `Chest: ${o.name} equipped in your off hand!`; }
-      else { this.equipWeapon(o.id, o.rarity); msg = `Chest: ${o.name} equipped!`; }
+        msg = `Chest: ${o.name} (Lv ${h === 'off' ? this.run.weapon2Level : this.run.weaponLevel}).`;
+      } else if (hand === 'off' && this.hasTwinWield() && this.run.weapon2) { this.equipOffhand(o.id, o.rarity, 1); msg = `Chest: ${o.name} equipped.`; }
+      else if (this.hasTwinWield() && !this.run.weapon2) { this.equipOffhand(o.id, o.rarity, 1); msg = `Chest: ${o.name} equipped.`; }
+      else { this.equipWeapon(o.id, o.rarity); msg = `Chest: ${o.name} equipped.`; }
     }
     this.audio.buy();
     const ctx = this.chestContext;
     if (ctx === 'field') {
       const p = this.player;
-      this.setNotice(msg, 1.6, 'info');
+      this.setNotice(msg, 1.6, 'info', 'field-chest');
       this.addText(p.x, p.y - 50, 'CHEST OPENED!', '#ffd166', { size: 19, life: 0.9, vy: -24 });
       this.chestMsg = '';
     } else {
@@ -1840,7 +1854,7 @@ export class Game {
     if (this.chestContext === 'field') {
       this.chestMsg = '';
       const p = this.player;
-      this.setNotice(`Chest skipped for +${gold} gold.`, 1.5, 'info');
+      this.setNotice(`Chest skipped for +${gold} gold.`, 1.5, 'info', 'chest-skip');
       this.addText(p.x, p.y - 46, `+${gold} GOLD`, '#ffd166', { size: 18, life: 0.9, vy: -24 });
     }
     this.audio.coin();
@@ -1854,7 +1868,7 @@ export class Game {
     this.shopRolls = 0; // every reroll changes the stock roll
     this.shopFreeRerolls = Math.max(0, Math.floor(this.stats.freeRerolls || 0));
     this.shopOffers = this.rollShopOffers();
-    this.shopMsg = [this.rewardMsg, this.chestMsg].filter(Boolean).join(' ');
+    this.shopMsg = this.rewardMsg || this.chestMsg || '';
     this.rewardMsg = '';
     this.chestMsg = '';
     this.audio.unlock();
@@ -2737,13 +2751,13 @@ export class Game {
     if (killedShell) {
       // Lethal blow: no rebound hint needed.
     } else if (wardShell && opened) {
-      this.setNotice(`WARD BROKEN! ${what}'s rune ward broke and stopped your spin — switch spin ${spinArrow(w.clankDir)} NOW!`, 2.1, 'wipe');
+      this.setNotice(`WARD BROKEN! Switch spin ${spinArrow(w.clankDir)} now to get 80% back.`, 2.1, 'wipe', 'ward-break');
     } else if (cracking) {
-      this.setNotice(`CRACK! ${what}'s shell is cracking — keep hitting it to break it open!`, 1.9, 'crack');
+      this.setNotice(`CRACK! ${what}'s shell is cracking. Keep hitting it!`, 1.9, 'crack', 'shell-crack');
     } else if (opened) {
-      this.setNotice(`SHELL BROKEN! ${what} is open — smash it now!`, 1.9, 'crack');
+      this.setNotice(`SHELL BROKEN! ${what} is open. Smash it!`, 1.9, 'crack', 'shell-break');
     } else {
-      this.setNotice(`CLANG! ${what} bounced your weapon — switch spin ${spinArrow(w.clankDir)} NOW to keep momentum!`, 2.0, 'wipe');
+      this.setNotice(`CLANG! ${what} wiped your momentum. Switch spin ${spinArrow(w.clankDir)} now to get 80% back.`, 2.0, 'wipe', 'clang');
     }
     this.shake = Math.max(this.shake, pillar ? 9 : (shellHit ? 9 : 13));
     this.addBurst(hx, hy, shellHit ? 20 : 15, { color: pillar ? '#c9d4f5' : (enemy ? '#ffb347' : '#ffd166'), speed: 330, size: 4.6, life: 0.42, spark: true, glow: true });
@@ -2752,17 +2766,14 @@ export class Game {
     if (wardShell && opened && !killedShell) {
       this.addText(hx, hy - 58, 'WARD BROKEN!', '#8ff5ff', { size: 25, life: 1.0, pop: true });
       this.addText(hx, hy - 82, `${spinArrow(w.clankDir)} SWITCH SPIN!`, '#8ff5ff', { size: 17, life: 1.05, outline: '#06283a', pop: true });
-      if (wasSpin > 0.28) this.addText(hx, hy - 106, 'MOMENTUM WIPED', '#ff7a8a', { size: 15, life: 0.95 });
     } else if (opened && !killedShell) {
-      this.addText(hx, hy - 58, 'SHELL OPEN!', '#ffd166', { size: 26, life: 1.0, pop: true });
-      if (wasSpin > 0.2) this.addText(hx, hy - 84, 'HIT IT NOW', '#8ff5ff', { size: 15, life: 0.95 });
+      this.addText(hx, hy - 58, 'SHELL BROKEN!', '#ffd166', { size: 26, life: 1.0, pop: true });
     } else if (cracking) {
-      this.addText(hx, hy - 56, 'CRACKED!', '#ffd166', { size: 24, life: 1.0, pop: true });
-      this.addText(hx, hy - 82, 'KEEP HITTING TO BREAK', '#8ff5ff', { size: 15, life: 1.05, outline: '#06283a' });
+      this.addText(hx, hy - 56, 'CRACK!', '#ffd166', { size: 24, life: 1.0, pop: true });
+      this.addText(hx, hy - 82, 'KEEP HITTING', '#8ff5ff', { size: 15, life: 1.05, outline: '#06283a' });
     } else if (!killedShell) {
       this.addText(hx, hy - 58, 'CLANG!', '#ffe066', { size: 25, life: 0.85 });
       this.addText(hx, hy - 82, `${spinArrow(w.clankDir)} SWITCH SPIN!`, '#8ff5ff', { size: 17, life: 1.05, outline: '#06283a', pop: true });
-      if (wasSpin > 0.28) this.addText(hx, hy - 106, 'MOMENTUM WIPED', '#ff7a8a', { size: 15, life: 0.95 });
     }
     this.audio.clang();
     if (hasDead(this.enemies)) this.pruneDead();
@@ -2819,7 +2830,7 @@ export class Game {
     this.addText(hx, hy - 26, 'BLOCKED!', '#dfe7ff', { size: 18, life: 0.6, outline: '#1b2040', pop: true });
     this.addBurst(hx, hy, 7, { color: '#dfe7ff', speed: 190, size: 3.2, life: 0.28, spark: true, glow: true });
     this.addRing(hx, hy, 26, '#dfe7ff', 0.2);
-    this.setNotice(`SHIELDED! Only 12% got through. Spin ${spinArrow(-e.shieldSide)} to hit the open side.`, 1.5, 'block');
+    this.setNotice(`BLOCKED! Wrong side: 12% damage. Spin ${spinArrow(-e.shieldSide)} to hit the open side.`, 1.6, 'block', 'shield-block');
     this.shake = Math.max(this.shake, 3);
     this.audio.deny();
   }
@@ -2985,7 +2996,7 @@ export class Game {
           e.shieldTurn = 0.35;
           w.spin = Math.min(1, w.spin + 0.05);
           this.addText(e.x, e.y - e.radius - 36, 'OPEN FLANK!', '#8ff5ff', { size: 19, life: 0.85, outline: '#08283a', pop: true });
-          this.setNotice(`OPEN FLANK! +35% damage. Shield turns — now spin ${spinArrow(-e.shieldSide)} at it.`, 1.7, 'open');
+          this.setNotice(`OPEN FLANK! +35% damage. Shield turns — spin ${spinArrow(-e.shieldSide)} next.`, 1.7, 'open', 'shield-open');
           this.dealWeaponHit(e, h, mult, force * 1.15, kx, ky, true, false, w);
           hitAny = true;
           continue;
@@ -3031,9 +3042,9 @@ export class Game {
         w.spin = Math.max(0, w.spin * (1 - lose));
         w.snapOmega(stats);
         e.hiltCd = 0.9;
-        this.addText(e.x, e.y - e.radius - 30, 'HILT HIT!', '#ff7a8a', { size: 16, life: 0.7, outline: '#3a0a16' });
+        this.addText(e.x, e.y - e.radius - 30, 'CHAIN HIT!', '#ff7a8a', { size: 16, life: 0.7, outline: '#3a0a16' });
         this.addBurst(hit.x, hit.y, 7, { color: '#ff7a8a', speed: 170, size: 3.2, life: 0.3, drag: 2.5 });
-        this.setNotice('HILT HIT! Your brittle hilt lost momentum.', 1.3, 'wipe');
+        this.setNotice('CHAIN HIT! Your momentum dropped 20%.', 1.4, 'wipe', 'chain-hit');
         this.audio.hit(0.25, false);
       }
       if (hasDmg && !e.dead) {
@@ -3048,7 +3059,7 @@ export class Game {
         if (!e.dead) this.applyWeaponElements(e, dmg);
         if (!fragile) {
           if ((stats.hiltSpin || 0) > 0) w.spin = Math.min(1, w.spin + stats.hiltSpin);
-          this.addText(hit.x, hit.y - 22, 'HILT!', '#ffd166', { size: 14, life: 0.5, outline: '#3a2600' });
+          this.addText(hit.x, hit.y - 22, 'CHAIN!', '#ffd166', { size: 14, life: 0.5, outline: '#3a2600' });
         }
       }
     }
@@ -3153,7 +3164,8 @@ export class Game {
         }
         if ((pr.warnCd || 0) <= 0) {
           pr.warnCd = 0.8;
-          this.addText(pr.x, pr.y - 18, 'UNSTOPPABLE!', '#c58cff', { size: 15, life: 0.6, vy: -30, outline: '#1a0b2e' });
+          this.addText(pr.x, pr.y - 18, 'HEAVY SHOT!', '#c58cff', { size: 15, life: 0.6, vy: -30, outline: '#1a0b2e' });
+          this.setNotice('HEAVY SHOT! Weapons cannot parry it. Dodge, or take Void Breaker.', 1.9, 'wipe', 'heavy-shot', true);
         }
       }
 
@@ -3311,7 +3323,8 @@ export class Game {
     if (this.state !== 'playing') return;
     const p = this.player, stats = this.stats, S = this.run.spells || {};
     const lvl = (id) => S[id] || 0;
-    const sdt = dt * (stats.spellCdMult ?? 1);
+    // Cooldowns can never fall below 35% of their base time (about −65%).
+    const sdt = dt * Math.max(0.35, stats.spellCdMult ?? 1);
 
     // Ember Spark: automatic homing shots at the nearest enemy.
     const emberL = lvl('ember');
@@ -3633,7 +3646,7 @@ export class Game {
         e.stun = Math.max(e.stun || 0, stun);
         this.addRing(e.x, e.y, 58, '#ffe066', 0.3);
         this.addBurst(e.x, e.y, 8, { color: '#ffe066', speed: 200, size: 3.4, life: 0.3, glow: true });
-        this.addText(e.x, e.y - e.radius - 34, e.boss ? 'DAZED' : 'STUNNED!', '#ffe066', { size: 17, life: 0.75, outline: '#3a2600', pop: true });
+        this.addText(e.x, e.y - e.radius - 34, 'STUNNED!', '#ffe066', { size: 17, life: 0.75, outline: '#3a2600', pop: true });
         this.audio.parry();
       }
     }
@@ -3829,16 +3842,19 @@ export class Game {
       this.weapon.spin = 1;
       p.buffs.frenzy = 8;
       this.addText(p.x, p.y - 54, 'FRENZY!', '#ffb347', { size: 27, life: 1.15, outline: '#3a1800' });
+      this.setNotice('FRENZY! Fills momentum. +8% max swing speed for 8s.', 2.0, 'info', 'pickup:frenzy', true);
       this.addRing(p.x, p.y, 86, '#ffb347', 0.42);
       this.addBurst(p.x, p.y, 18, { color: '#ffb347', speed: 220, size: 4, life: 0.5, glow: true });
       this.audio.crit();
     } else if (ptype === 'aegis') {
       p.buffs.aegis = 6;
       this.addText(p.x, p.y - 54, 'AEGIS!', '#62e6ff', { size: 27, life: 1.15, outline: '#05283a' });
+      this.setNotice('AEGIS! No damage for 6s.', 2.0, 'info', 'pickup:aegis', true);
       this.addRing(p.x, p.y, 92, '#62e6ff', 0.45);
       this.addBurst(p.x, p.y, 18, { color: '#62e6ff', speed: 200, size: 4, life: 0.5, glow: true });
     } else if (ptype === 'quake') {
       this.addText(p.x, p.y - 54, 'QUAKE!', '#ffd166', { size: 27, life: 1.15, outline: '#3a2600' });
+      this.setNotice('QUAKE! Blasts nearby foes and destroys nearby shots.', 2.0, 'info', 'pickup:quake', true);
       this.triggerQuake(p.x, p.y);
     }
     this.audio.powerup();
@@ -4097,7 +4113,7 @@ export class Game {
         const r = RARITY_BY_ID[gi.r] || RARITY_BY_ID.common;
         // Upgrades get cheaper than a full new piece, then rise gently per level.
         const cost = price(Math.round(def.cost * r.price * (0.55 + 0.22 * (lvl - 1)) * (0.95 + rng() * 0.1)));
-        add({ section: 'gear', kind, id: def.id, upgrade: true, rarity: gi.r, eff: r.eff, level: lvl, name: def.name, icon: def.icon, desc: `Upgrade to Lv ${lvl + 1}: ${gearDesc(def, gi.r, lvl + 1)}`, cost, tag: 'FORGE' });
+        add({ section: 'gear', kind, id: def.id, upgrade: true, rarity: gi.r, eff: r.eff, level: lvl, name: def.name, icon: def.icon, desc: gearDesc(def, gi.r, lvl + 1), cost, tag: kind === 'armor' ? 'ARMOR UPGRADE' : 'ITEM UPGRADE' });
         return true;
       }
       const rr = fixed ? { rarity: 'common', eff: 1, priceMul: 1 } : rollR(def);
@@ -4123,8 +4139,8 @@ export class Game {
       else { if (gearCard('item', def)) itemPicked++; }
     }
 
-    // 3) WEAPONS & MAGIC (always BOTH): one weapon card (sometimes a forge
-    // upgrade for one of the weapons you carry) AND one magic ability, in every
+    // 3) WEAPONS & SPELLS (always BOTH): one weapon card (sometimes an upgrade
+    // for one of the weapons you carry) AND one spell, in every
     // shop including boss and Endless shops. New weapons cost 1.2x.
     const cur = WEAPONS[this.run.weapon];
     const forgeHand = this.forgeTarget();
@@ -4135,8 +4151,7 @@ export class Game {
       const curR = off ? (this.run.weapon2Rarity || 'common') : (this.run.weaponRarity || 'common');
       const curBase = weaponBaseFor(forgeW, curR, curLvl);
       const nextBase = weaponBaseFor(forgeW, curR, curLvl + 1);
-      const handName = off ? 'off-hand' : 'main';
-      add({ section: 'special', kind: 'weapon', id: forgeW.id, upgrade: true, hand: forgeHand, weaponLevel: curLvl, rarity: 'common', eff: 1, name: forgeW.name, icon: forgeW.icon, desc: `Forge your ${handName} weapon to Lv ${curLvl + 1}: +${fmtNum(WEAPON_LEVEL_STEP * 100)}% base damage. Base damage ${fmtNum(curBase)} → ${fmtNum(nextBase)}.`, cost: price(Math.round(forgeW.cost * 0.9 * curLvl)), tag: off ? 'FORGE · OFF-HAND' : 'FORGE' });
+      add({ section: 'special', kind: 'weapon', id: forgeW.id, upgrade: true, hand: forgeHand, weaponLevel: curLvl, rarity: 'common', eff: 1, name: forgeW.name, icon: forgeW.icon, desc: `Base damage ${fmtNum(curBase)} → ${fmtNum(nextBase)}.`, cost: price(Math.round(forgeW.cost * 0.9 * curLvl)), tag: 'WEAPON UPGRADE' });
     } else {
       const offId = this.hasTwinWield() ? this.run.weapon2 : null;
       const others = Object.values(WEAPONS).filter((w) => w.id !== cur.id && w.id !== offId);
@@ -4146,8 +4161,7 @@ export class Game {
       // to Lv 2 so switching is a real choice, not just a reset trap.
       const startLevel = wlvl >= WEAPON_MAX_LEVEL ? 2 : 1;
       const forged = startLevel > 1;
-      const forgedDesc = forged ? `Comes forged at Lv ${startLevel}: +${fmtNum(WEAPON_LEVEL_STEP * 100 * (startLevel - 1))}% base damage. ` : '';
-      add({ section: 'special', kind: 'weapon', id: w.id, upgrade: false, startLevel, rarity: rr.rarity, eff: rr.eff, name: w.name, icon: w.icon, desc: `${forgedDesc}${weaponDesc(w, rr.rarity, startLevel)}`, cost: price(Math.round(w.cost * rr.priceMul * 1.2 * (forged ? 1.25 : 1) * (0.9 + rng() * 0.2))), tag: forged ? `WEAPON · LV ${startLevel}` : 'WEAPON' });
+      add({ section: 'special', kind: 'weapon', id: w.id, upgrade: false, startLevel, rarity: rr.rarity, eff: rr.eff, name: w.name, icon: w.icon, desc: weaponDesc(w, rr.rarity, startLevel), cost: price(Math.round(w.cost * rr.priceMul * 1.2 * (forged ? 1.25 : 1) * (0.9 + rng() * 0.2))), tag: 'WEAPON' });
     }
     // Rare Mythic card: one of the 10 Mythic relics takes the magic card's place.
     const mythicCard = rng() < this.mythicChance(luck) ? this.rollMythicOffer(rng, { cost: true }) : null;
@@ -4156,7 +4170,7 @@ export class Game {
     } else {
       const sp = rpick(rng, SPELLS);
       const lvl = this.run.spells[sp.id] || 0;
-      add({ section: 'special', kind: 'spell', id: sp.id, name: sp.name, icon: sp.icon, desc: spellCardDesc(sp.id, lvl), cost: price(Math.round(sp.cost * (0.9 + rng() * 0.2) + lvl * 20)), tag: 'MAGIC', rarity: 'common', eff: 1, owned: lvl });
+      add({ section: 'special', kind: 'spell', id: sp.id, name: sp.name, icon: sp.icon, desc: spellCardDesc(sp.id, lvl), cost: price(Math.round(sp.cost * (0.9 + rng() * 0.2) + lvl * 20)), tag: 'SPELL', rarity: 'common', eff: 1, owned: lvl });
     }
 
     return offers;
@@ -4188,30 +4202,30 @@ export class Game {
     let msg = `Bought ${o.name}.`;
     if (o.kind === 'perk') {
       this.applyPerk(o.id, o.eff || 1);
-      msg = `${o.name} perk gained (owned ×${this.run.perks[o.id]}).`;
+      msg = `Bought ${o.name} (owned ×${this.run.perks[o.id]}).`;
     } else if (o.kind === 'armor' || o.kind === 'item') {
       const r = this.equipGear(o.kind, o.id, replaceIndex, o.rarity || 'common');
       if (r && r.maxed) { o.sold = false; this.run.coins += o.cost; return false; }
-      if (r && r.upgraded) msg = `${o.name} upgraded to Lv ${r.lvl}!`;
-      else if (r && r.replaced) msg = `${o.name} equipped (dropped ${r.replaced}).`;
-      else msg = `${o.name} equipped.`;
+      if (r && r.upgraded) msg = `Upgraded ${o.name} to Lv ${r.lvl}.`;
+      else if (r && r.replaced) msg = `Bought ${o.name} (dropped ${r.replaced}).`;
+      else msg = `Bought ${o.name}.`;
     } else if (o.kind === 'spell') {
       this.run.spells[o.id] = (this.run.spells[o.id] || 0) + 1;
-      msg = `${o.name} learned (Lv ${this.run.spells[o.id]}).`;
+      msg = `Bought ${o.name} (Lv ${this.run.spells[o.id]}).`;
     } else if (o.kind === 'weapon') {
       if (o.upgrade) {
         this.upgradeWeapon(forgeHand);
         const lvl = forgeHand === 'off' ? this.run.weapon2Level : this.run.weaponLevel;
-        msg = `${o.name} forged: ${forgeHand === 'off' ? 'off-hand' : 'main'} weapon Lv ${lvl}.`;
+        msg = `Upgraded ${o.name} to Lv ${lvl}.`;
       } else if (hand === 'off' && this.hasTwinWield() && this.run.weapon2) {
         this.equipOffhand(o.id, o.rarity || 'common', o.startLevel || 1);
-        msg = `${o.name} equipped in your off hand!`;
+        msg = `Bought ${o.name}.`;
       } else if (this.hasTwinWield() && !this.run.weapon2) {
         this.equipOffhand(o.id, o.rarity || 'common', o.startLevel || 1);
-        msg = `${o.name} equipped in your off hand!`;
+        msg = `Bought ${o.name}.`;
       } else {
         this.equipWeapon(o.id, o.rarity || 'common', o.startLevel || 1);
-        msg = `${o.name} equipped!`;
+        msg = `Bought ${o.name}.`;
       }
     }
     this.shopMsg = msg;
@@ -4229,7 +4243,7 @@ export class Game {
     // Super armor absorbs every other damage source (spells, novas, thorns, quake)
     // until it breaks. Weapon hits drain or break it in bounceWeapon().
     if (e.solid && !e.armorBroken) {
-      if (!opts.quietAudio && !opts.dot) this.addText(e.x, e.y - e.radius - 30, e.def.warded ? 'WARDED' : 'ARMORED', '#8ff5ff', { size: 15, life: 0.55, outline: '#06283a' });
+      if (!opts.quietAudio && !opts.dot) this.addText(e.x, e.y - e.radius - 30, e.def.warded ? 'RUNE WARD' : 'STONE SHELL', '#8ff5ff', { size: 15, life: 0.55, outline: '#06283a' });
       return;
     }
     const st = this.stats || {};
@@ -4244,7 +4258,7 @@ export class Game {
     let dmg = Math.max(1, Math.round(rawDmg * mul));
     // Enemy armor (Endless mode): a share of every hit is blocked.
     if (e.armor > 0) dmg = Math.max(1, Math.round(dmg * (1 - e.armor)));
-    if (hexedHit) this.addText(e.x, e.y - e.radius - 32, 'WEAK! MAGIC', '#ffe066', { size: 16, life: 0.7, outline: '#3a2200', pop: true });
+    if (hexedHit) this.addText(e.x, e.y - e.radius - 32, 'WEAK! SPELL', '#ffe066', { size: 16, life: 0.7, outline: '#3a2200', pop: true });
     if (opts.weaponHit && e.hp <= e.maxHp * 0.3 && (st.execute || 0) > 0) { /* Hunter's Mark: damage bonus applied in mul above */ }
     e.hp -= dmg;
     e.flash = 0.13;

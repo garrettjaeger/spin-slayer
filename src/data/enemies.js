@@ -9,7 +9,7 @@ import { rint, rpick, shuffleWith } from '../utils.js';
 // sticky: shows the green STICKY cue. shield: blocks the spin arrow side.
 // solid: body + weapon bounce while armorBroken is false. minion: raised unit.
 // armored: Rune Golem super armor with a damage pool (superArmor, grows 6% a wave).
-// warded: Aegis Warden rune ward: always breaks in ONE hit, but that hit also
+// warded: Rune Warden rune ward: always breaks in ONE hit, but that hit also
 // stops your weapon momentum (hard clang).
 // interruptible: a weapon hit during the wind-up cancels the attack. Heavy foes,
 // bosses and Reinforced foes never lose their attack.
@@ -17,146 +17,160 @@ export const ENEMIES = {
   grunt: {
     name: 'Orc Grunt', hp: 38, speed: 92, radius: 18, damage: 10, xp: 9, coins: 3, color: '#76d654',
     windup: 0.46, recover: 0.32, cooldown: 1.1, range: 70, arc: 1.15, knockResist: 1, ai: 'melee',
-    spinSap: 0.03, interruptible: true, blurb: 'Meat and shield for the horde.',
+    spinSap: 0.03, interruptible: true, blurb: 'Basic melee foe.',
   },
   goblin: {
     name: 'Goblin Runner', ai: 'lunge', hp: 22, speed: 142, radius: 13, damage: 8, xp: 7, coins: 2, color: '#b8f25a',
     windup: 0.32, recover: 0.72, cooldown: 1.1, lungeRange: 132, lungeSpeed: 460, lungeTime: 0.25, knockResist: 1.15,
-    spinSap: 0.02, interruptible: true, blurb: 'Fast, fragile, and rude.',
+    spinSap: 0.02, interruptible: true, blurb: 'Fast and fragile. Lunges at you.',
   },
   cutthroat: {
     name: 'Goblin Cutthroat', sprite: 'goblin', ai: 'lunge', hp: 28, speed: 156, radius: 13, damage: 9, xp: 9, coins: 3, color: '#a6e84f',
     windup: 0.26, recover: 0.58, cooldown: 0.95, lungeRange: 162, lungeSpeed: 510, lungeTime: 0.22, knockResist: 1.2,
-    spinSap: 0.02, interruptible: true, blurb: 'Lightning fast. Attacks again before you can blink.',
+    spinSap: 0.02, interruptible: true, blurb: 'Fast and fragile. Lunges from farther away than a Runner.',
   },
   pikeman: {
     name: 'Orc Pikeman', sprite: 'grunt', ai: 'melee', hp: 44, speed: 96, radius: 18, damage: 13, xp: 14, coins: 4, color: '#8fd65a',
     windup: 0.5, recover: 0.34, cooldown: 1.25, range: 168, arc: 0.95, knockResist: 0.95,
-    spinSap: 0.035, interruptible: true, blurb: 'A long spear. It strikes from outside your swing reach.',
+    spinSap: 0.035, interruptible: true, blurb: 'Very long spear. Strikes from outside most weapon reaches.',
+    alert: 'Orc Pikeman: Very long spear. Strikes from outside most weapon reaches.',
   },
   archer: {
     name: 'Orc Archer', ai: 'archer', hp: 34, speed: 82, radius: 16, damage: 11, xp: 12, coins: 4, color: '#8a5cff',
     minRange: 215, maxRange: 385, windup: 0.9, recover: 0.25, cooldown: 1.55,
     projectile: { kind: 'arrow', speed: 440, radius: 6, damage: 11, life: 4 },
-    spinSap: 0.025, interruptible: true, blurb: 'Looses arrows from the back line.',
+    spinSap: 0.025, interruptible: true, blurb: 'Shoots arrows from the back line.',
   },
   shaman: {
     name: 'Moss Shaman', ai: 'caster', hp: 48, speed: 70, radius: 17, damage: 13, xp: 15, coins: 5, color: '#40d9cc',
     minRange: 205, maxRange: 365, windup: 1.0, recover: 0.3, cooldown: 1.95,
     projectile: { kind: 'orb', speed: 210, radius: 10, damage: 14, life: 5.5, count: 1, spread: 0, homing: 0.55, homingTime: 2.4, color: '#b388ff', core: '#f1e4ff' },
-    spinSap: 0.03, interruptible: true, blurb: 'Hurls slow, seeking hex-orbs.',
+    spinSap: 0.03, interruptible: true, blurb: 'Hurls slow, seeking shots.',
+    alert: 'Moss Shaman: Hurls slow, seeking shots.',
   },
   warg: {
     name: 'Dire Warg', ai: 'lunge', hp: 56, speed: 150, radius: 20, damage: 13, xp: 16, coins: 5, color: '#8d9ec9',
     windup: 0.42, recover: 0.85, cooldown: 1.5, lungeRange: 180, lungeSpeed: 505, lungeTime: 0.3, knockResist: 0.85,
-    spinSap: 0.04, interruptible: true, blurb: 'A shadow with fangs. Pounces from mid-range.',
+    spinSap: 0.04, interruptible: true, blurb: 'Pounces from mid-range.',
   },
   brute: {
     name: 'Orc Brute', ai: 'slam', hp: 160, speed: 60, radius: 29, damage: 19, xp: 28, coins: 9, color: '#5fbf52',
     windup: 0.8, recover: 0.55, cooldown: 1.7, range: 86, slamRadius: 108, knockResist: 0.4,
-    spinSap: 0.08, blurb: 'Ground-pounding heavy infantry. Every hit cuts your spin.',
+    spinSap: 0.08, blurb: 'Heavy slam. Weapon hits on it drain extra momentum.',
+    alert: 'Orc Brute: Heavy slam. Weapon hits on it drain extra momentum.',
   },
   bulwark: {
     name: 'Orc Shieldbearer', ai: 'melee', shield: true, hp: 92, speed: 80, radius: 23, damage: 13, xp: 24, coins: 8, color: '#dbe4ff',
     windup: 0.56, recover: 0.4, cooldown: 1.35, range: 82, arc: 1.2, knockResist: 0.55, dropChance: 0.1,
-    spinSap: 0.06, blurb: 'Its shield bounces one spin direction. The arrow shows the spin you need to hit its open flank.',
+    spinSap: 0.06, blurb: 'Shield blocks the wrong side: only 12% damage gets through. Follow the arrow to the open side for +35% damage; the shield then turns.',
+    alert: 'Orc Shieldbearer: Shield blocks the wrong side: only 12% damage gets through. Follow the arrow to the open side for +35% damage; the shield then turns.',
   },
   slime: {
     name: 'Moss Slime', ai: 'lunge', hp: 52, speed: 72, radius: 20, damage: 12, xp: 18, coins: 6, color: '#7be06b',
     windup: 0.5, recover: 0.8, cooldown: 1.4, lungeRange: 112, lungeSpeed: 300, lungeTime: 0.3, knockResist: 0.8,
     spinSap: 0.07, sticky: true, dropChance: 0.1,
-    blurb: 'Sticky. Every weapon hit saps a little spin.',
+    blurb: 'Sticky. Weapon hits on it drain extra momentum.',
+    alert: 'Moss Slime: Sticky. Weapon hits on it drain extra momentum.',
   },
   golem: {
     name: 'Rune Golem', ai: 'slam', solid: true, armored: true, superArmor: 36, hp: 140, speed: 48, radius: 34, damage: 21, xp: 32, coins: 11, color: '#a9b0c8',
     windup: 0.95, recover: 0.65, cooldown: 2.0, range: 84, slamRadius: 114, knockResist: 1,
-    spinSap: 0.05, blurb: 'Stone shell with super armor. Strong hits break the shell open faster; a broken shell slows your spin a lot.',
+    spinSap: 0.05, blurb: 'Stone shell with super armor. Strong hits crack it open faster. A shell hit cuts 20% of your momentum.',
+    alert: 'Rune Golem: Stone shell with super armor. Strong hits crack it open faster. A shell hit cuts 20% of your momentum.',
   },
   warden: {
-    name: 'Aegis Warden', ai: 'melee', solid: true, warded: true, hp: 105, speed: 58, radius: 27, damage: 17, xp: 30, coins: 10, color: '#8fa8ff',
+    name: 'Rune Warden', ai: 'melee', solid: true, warded: true, hp: 105, speed: 58, radius: 27, damage: 17, xp: 30, coins: 10, color: '#8fa8ff',
     windup: 0.74, recover: 0.55, cooldown: 1.65, range: 88, arc: 1.25, knockResist: 0.3, dropChance: 0.1,
-    spinSap: 0.06, blurb: 'Rune ward: one hit breaks it, but that hit stops your spin. Hit it again while it is open.',
+    spinSap: 0.06, blurb: 'Rune ward absorbs one hit and wipes your momentum. Hit it again while it is open.',
+    alert: 'Rune Warden: Rune ward absorbs one hit and wipes your momentum. Hit it again while it is open.',
   },
   bogtoad: {
     name: 'Bog Toad', sprite: 'slime', ai: 'lunge', hp: 80, speed: 66, radius: 22, damage: 15, xp: 24, coins: 8, color: '#86c05a',
     windup: 0.55, recover: 0.85, cooldown: 1.5, lungeRange: 160, lungeSpeed: 345, lungeTime: 0.32, knockResist: 0.75,
     spinSap: 0.12, sticky: true, dropChance: 0.12,
-    blurb: 'A big sticky toad. Its long tongue lunge saps more spin.',
+    blurb: "Sticky. Weapon hits on it drain more momentum than a slime's.",
+    alert: "Bog Toad: Sticky. Weapon hits on it drain more momentum than a slime's.",
   },
   sentinel: {
     name: 'Iron Sentinel', sprite: 'bulwark', ai: 'melee', shield: true, hp: 135, speed: 72, radius: 25, damage: 16, xp: 30, coins: 11, color: '#b9c4e2',
     windup: 0.58, recover: 0.42, cooldown: 1.35, range: 84, arc: 1.2, knockResist: 0.5, dropChance: 0.15,
-    spinSap: 0.07, blurb: 'A heavy shield wall. A wrong-spin hit gets only 12% damage through.',
+    spinSap: 0.07, blurb: 'Shield blocks the wrong side: only 12% damage gets through. Follow the arrow to the open side for +35% damage.',
+    alert: 'Iron Sentinel: Shield blocks the wrong side: only 12% damage gets through. Follow the arrow to the open side for +35% damage.',
   },
   hexer: {
     name: 'Bog Hexer', sprite: 'shaman', ai: 'caster', hp: 74, speed: 66, radius: 17, damage: 15, xp: 28, coins: 10, color: '#5fe6a0',
     minRange: 200, maxRange: 380, windup: 1.0, recover: 0.3, cooldown: 2.05,
     projectile: { kind: 'orb', speed: 185, radius: 9, damage: 13, life: 5.5, count: 5, spread: 0.34, homing: 0.25, homingTime: 1.5, color: '#7dff9b', core: '#f0ffe9', heavy: true },
-    spinSap: 0.035, blurb: 'Sprays five slow hex-orbs in a wide fan. Its heavy hexes cannot be batted away.',
+    spinSap: 0.035, blurb: 'Fires a wide fan of 5 heavy shots. Heavy shots cannot be parried; dodge them.',
+    alert: 'Bog Hexer: Fires a wide fan of 5 heavy shots. Heavy shots cannot be parried; dodge them.',
   },
   wisp: {
     name: 'Storm Wisp', sprite: 'warlock', ai: 'caster', hp: 46, speed: 116, radius: 14, damage: 12, xp: 24, coins: 9, color: '#ffe66d',
     minRange: 180, maxRange: 340, windup: 0.62, recover: 0.2, cooldown: 1.1,
     projectile: { kind: 'orb', speed: 375, radius: 7, damage: 11, life: 3.5, count: 2, spread: 0.12, homing: 0.2, homingTime: 1.0, color: '#ffe66d', core: '#fffbe0' },
-    spinSap: 0.03, interruptible: true, blurb: 'Fast and fragile. Fires quick lightning bolts in pairs.',
+    spinSap: 0.03, interruptible: true, blurb: 'Fast and fragile. Fires lightning shots in pairs.',
   },
   warlock: {
     name: 'Void Warlock', ai: 'caster', hp: 68, speed: 72, radius: 18, damage: 14, xp: 26, coins: 9, color: '#ff6bf0',
     minRange: 225, maxRange: 400, windup: 1.05, recover: 0.3, cooldown: 2.15,
     projectile: { kind: 'orb', speed: 215, radius: 9, damage: 14, life: 6, count: 3, spread: 0.24, homing: 0.5, homingTime: 2.2, color: '#ff5df2', core: '#ffe3fb', heavy: true },
-    spinSap: 0.04, blurb: 'Fans of seeking void-orbs. Heavy shots: dodge them, or break them with the Void Breaker perk.',
+    spinSap: 0.04, blurb: 'Fires a fan of heavy, seeking shots. Heavy shots cannot be parried without Void Breaker.',
+    alert: 'Void Warlock: Fires a fan of heavy, seeking shots. Heavy shots cannot be parried without Void Breaker.',
   },
   bat: {
     name: 'Cave Bat', sprite: 'bat', ai: 'lunge', hp: 18, speed: 172, radius: 11, damage: 6, xp: 6, coins: 2, color: '#9b8cff',
     windup: 0.24, recover: 0.46, cooldown: 0.85, lungeRange: 148, lungeSpeed: 500, lungeTime: 0.2, knockResist: 1.4,
-    spinSap: 0.018, interruptible: true, blurb: 'Small, fast and erratic. Comes in flocks.',
+    spinSap: 0.018, interruptible: true, blurb: 'Small, fast and erratic.',
   },
   boar: {
-    name: 'Iron Tusk', sprite: 'boar', ai: 'charger', hp: 96, speed: 82, radius: 25, damage: 15, xp: 26, coins: 8, color: '#ff9a6b',
+    name: 'Iron-Tusk Boar', sprite: 'boar', ai: 'charger', hp: 96, speed: 82, radius: 25, damage: 15, xp: 26, coins: 8, color: '#ff9a6b',
     windup: 0.5, recover: 0.6, cooldown: 1.5,
     chargeWindup: 0.72, chargeSpeed: 475, chargeTime: 0.42, chargeDamage: 18, chargeCooldown: 3.2, chargeRange: 430,
-    knockResist: 0.8, spinSap: 0.055, blurb: 'Lowers its tusks and charges in a straight line. Sidestep it, or let it hit a pillar.',
+    knockResist: 0.8, spinSap: 0.055, blurb: 'Charges in a straight line. Sidestep it, or let it hit a pillar.',
+    alert: 'Iron-Tusk Boar: Charges in a straight line. Sidestep it, or let it hit a pillar.',
   },
   splitter: {
     name: 'Split Ooze', sprite: 'jelly', ai: 'lunge', hp: 86, speed: 66, radius: 24, damage: 12, xp: 20, coins: 6, color: '#e06cf0',
     windup: 0.56, recover: 0.8, cooldown: 1.45, lungeRange: 116, lungeSpeed: 295, lungeTime: 0.28, knockResist: 0.85,
-    spinSap: 0.06, splits: { type: 'oozelet', count: 2, hpFrac: 0.34 }, blurb: 'Bursts into two small Oozelets when slain.',
+    spinSap: 0.06, splits: { type: 'oozelet', count: 2, hpFrac: 0.34 }, blurb: 'Splits into 2 Oozelets when slain.',
+    alert: 'Split Ooze: Splits into 2 Oozelets when slain.',
   },
   oozelet: {
     name: 'Oozelet', sprite: 'jelly', minion: true, ai: 'lunge', hp: 26, speed: 104, radius: 13, damage: 7, xp: 6, coins: 1, color: '#f0a6ff',
     windup: 0.34, recover: 0.55, cooldown: 1.15, lungeRange: 122, lungeSpeed: 380, lungeTime: 0.2, knockResist: 1.1,
-    spinSap: 0.02, interruptible: true, blurb: 'A small blob left behind by a Split Ooze.',
+    spinSap: 0.02, interruptible: true, blurb: 'Small and fast.',
   },
   skeleton: {
     name: 'Risen Bones', sprite: 'skeleton', minion: true, ai: 'melee', hp: 30, speed: 104, radius: 15, damage: 8, xp: 6, coins: 2, color: '#e8e2cc',
     windup: 0.4, recover: 0.3, cooldown: 1.0, range: 64, arc: 1.1, knockResist: 1.2,
-    spinSap: 0.02, interruptible: true, blurb: 'Cheap bones raised by a Bone Caller.',
+    spinSap: 0.02, interruptible: true, blurb: 'Fragile. Raised by a Bone Caller.',
   },
   necro: {
     name: 'Bone Caller', sprite: 'necro', ai: 'caster', hp: 78, speed: 64, radius: 18, damage: 14, xp: 30, coins: 11, color: '#8fe06b',
     minRange: 215, maxRange: 380, windup: 0.95, recover: 0.3, cooldown: 2.1,
     summon: { type: 'skeleton', max: 2, cooldown: 6.5, count: 2 },
     projectile: { kind: 'orb', speed: 200, radius: 8, damage: 11, life: 5, homing: 0.4, homingTime: 1.8, color: '#9dff7a', core: '#f4ffe9' },
-    spinSap: 0.035, blurb: 'Keeps raising Risen Bones until you strike it down.',
+    spinSap: 0.035, blurb: 'Raises Risen Bones until you kill it.',
+    alert: 'Bone Caller: Raises Risen Bones until you kill it.',
   },
   warchief: {
     name: 'Grukk the Warchief', ai: 'warchief', boss: true, hp: 520, speed: 76, radius: 36, damage: 20, xp: 110, coins: 45, color: '#7bdb57',
     windup: 0.62, recover: 0.42, cooldown: 1.7, range: 96, arc: 1.3, knockResist: 0.18,
     chargeWindup: 0.82, chargeSpeed: 575, chargeTime: 0.52, chargeDamage: 24, chargeCooldown: 3.6, chargeRange: 560,
-    spinSap: 0.015, blurb: 'Cleaver swings and screaming charges.',
+    spinSap: 0.015, moveBlurb: 'Cleaver swings and charging rushes.',
   },
   ogre: {
     name: 'Gravelord Ogre', ai: 'ogre', boss: true, hp: 1150, speed: 49, radius: 46, damage: 24, xp: 190, coins: 80, color: '#d09a63',
     windup: 0.95, recover: 0.7, cooldown: 2.0, range: 104, slamRadius: 130, knockResist: 0.08,
     throwCooldown: 3.0, throwWindup: 0.72, throwCount: 1, throwSpread: 0.28,
     projectile: { kind: 'boulder', speed: 240, radius: 17, damage: 19, life: 5 },
-    spinSap: 0.012, blurb: 'Slams the floor and hurls boulders you can shatter, even up close.',
+    spinSap: 0.012, moveBlurb: 'Floor slams and boulders you can smash, even up close.',
   },
   lich: {
     name: 'Arch-Lich Vharn', ai: 'lich', boss: true, hp: 1320, speed: 72, radius: 32, damage: 16, xp: 280, coins: 120, color: '#63f3ff',
     windup: 0.9, recover: 0.35, ringCooldown: 2.8, ringCount: 8, teleportCooldown: 7.0, summonCooldown: 9.5, knockResist: 0.25,
     projectile: { kind: 'orb', speed: 150, radius: 9, damage: 12, life: 7, color: '#5ef2ff', core: '#e9ffff', heavy: true },
-    spinSap: 0.012, blurb: 'Teleports, summons minions, and fills the pit with heavy spellfire that cannot be parried. Punishes hugging with a close-range pulse.',
+    spinSap: 0.012, moveBlurb: 'Teleports, raises minions, fires heavy shots and punishes hugging with a pulse.',
     novaRadius: 135, novaWindup: 0.62, novaCooldown: 3.2,
   },
 };
@@ -168,7 +182,7 @@ export const ENEMIES = {
 export const WAVES = [
   { name: 'Fresh Meat', sub: 'Spin up. Smash down.', enemies: { grunt: 7 }, pillars: 0 },
   { name: 'Goblin Trouble', sub: 'Small, quick, and everywhere.', enemies: { grunt: 6, goblin: 8 }, pillars: 0 },
-  { name: 'Arrows in the Dark', sub: 'Batter the arrows. Watch your step.', enemies: { grunt: 6, goblin: 6, cutthroat: 3, archer: 3 }, pillars: 0 },
+  { name: 'Arrows in the Dark', sub: 'Parry the arrows. Mind the cutthroats.', enemies: { grunt: 6, goblin: 6, cutthroat: 3, archer: 3 }, pillars: 0 },
 ];
 
 const WAVE_POOL = [
@@ -200,7 +214,7 @@ const HEAVY_TYPES = new Set(['brute', 'golem', 'warden', 'warlock', 'bulwark', '
 const RANGED_TYPES = new Set(['archer', 'shaman', 'hexer', 'wisp', 'warlock', 'necro']);
 const SUMMONER_TYPES = new Set(['necro']);
 
-/* Worlds: five themed worlds of three levels each, then the final world. Every
+/* Worlds: six themed worlds of three levels each. Every
  * third level ends with that world's boss. Each world fights with its own enemy
  * pool, so world 1 is simple and later worlds add more complex foes. */
 export const WORLDS = [
@@ -268,30 +282,48 @@ export const STORY_LEVELS = WORLDS.length * WORLD_LEVELS;
 
 const WAVE_SUBS = [
   'Keep your head on a swivel.', 'The horde brought friends.', 'More of them. Less room.', 'Show them your spin.',
-  'Spin first. Ask later.', 'Mind the pillars — or break them.', 'Watch your handle.', 'They are faster than they look.',
+  'Spin first. Ask later.', 'They are faster than they look.',
 ];
 const WAVE_SUBS_LATE = [
-  'Dodge what you can. Batter the rest.', 'Pillars are cover. Pillars are also loot.',
-  'Heavy foes sap more spin. Spin harder.', 'Thin the flock before it dives.',
+  'Dodge heavy shots. Parry the rest.',
+  'Heavy foes drain more momentum with every hit.',
+  'Every hit costs momentum. Make them count.',
 ];
 
-const BOSS_FIRST = ['Grukk', 'Vharn', 'Morga', 'Brakka', 'Zul', 'Thrag', 'Ossira', 'Krell', 'Vex', 'Drog', 'Sable', 'Urgan', 'Ghor', 'Nim'];
-const BOSS_EPITHET = ['the Spinner', 'Skullmash', 'the Rot King', 'Emberjaw', 'the Unsteady', 'Gloomfang', 'the Pit Tyrant', 'Ashgrin', 'the Crooked', 'Bonecrusher', 'the Pale', 'Stormbelly'];
+// Story boss names are kept out of the Endless pools so no boss name repeats.
+const BOSS_FIRST = ['Zul', 'Ossira', 'Krell', 'Vex', 'Drog', 'Sable', 'Urgan', 'Ghor', 'Nim'];
+const BOSS_EPITHET = ['the Spinner', 'Skullmash', 'the Rot King', 'the Unsteady', 'Gloomfang', 'Ashgrin', 'the Crooked', 'Bonecrusher', 'the Pale', 'Stormbelly'];
 const BOSS_ARCHS = ['warchief', 'ogre', 'lich'];
+const WORLD_FLOORS = {
+  1: ['Outer Gate', 'Inner Halls'], 2: ["Mire's Edge", 'Sunken Temple'], 3: ['Frozen Ramparts', "Keep's Heart"],
+  4: ['Bone Fields', 'Burial Vault'], 5: ['Ashen Steps', 'Burning Hall'], 6: ["Pit's Edge", 'Abyss'],
+};
 
 // Boss strengths and weaknesses. Story bosses use a fixed pair; Endless bosses roll one of each.
 const BOSS_STRENGTHS = [
-  { id: 'colossal', name: 'Colossal', desc: '+20% size, +15% health', apply: (d) => { d.radius = Math.round(d.radius * 1.2); d.hp = Math.round(d.hp * 1.15); d.hpMul = (d.hpMul || 1) * 1.15; if (d.slamRadius) d.slamRadius = Math.round(d.slamRadius * 1.12); if (d.range) d.range = Math.round(d.range * 1.08); } },
+  { id: 'colossal', name: 'Colossal', desc: '+20% size, +15% health, longer reach', apply: (d) => { d.radius = Math.round(d.radius * 1.2); d.hp = Math.round(d.hp * 1.15); d.hpMul = (d.hpMul || 1) * 1.15; if (d.slamRadius) d.slamRadius = Math.round(d.slamRadius * 1.12); if (d.range) d.range = Math.round(d.range * 1.08); } },
   { id: 'frenzied', name: 'Frenzied', desc: '+15% speed, faster attacks', apply: (d) => { d.speed = Math.round(d.speed * 1.15);     for (const k of ['windup', 'chargeWindup', 'throwWindup', 'chargeCooldown', 'throwCooldown', 'ringCooldown', 'teleportCooldown', 'summonCooldown', 'novaCooldown']) if (d[k]) d[k] *= 0.85; } },
   { id: 'thickhide', name: 'Thick-Hide', desc: '+25% health, hard to knock back', apply: (d) => { d.hp = Math.round(d.hp * 1.25); d.hpMul = (d.hpMul || 1) * 1.25; d.knockResist = Math.min(0.55, Math.max(d.knockResist, 0.45)); } },
-  { id: 'volley', name: 'Storm-Caller', desc: 'Extra projectiles in every volley', archOK: ['ogre', 'lich'], apply: (d) => { if (d.throwBase) d.throwBase += 1; if (d.ringCount) d.ringCount += 2; } },
+  { id: 'volley', name: 'Storm-Caller', desc: 'Extra shots in every volley', archOK: ['ogre', 'lich'], apply: (d) => { if (d.throwBase) d.throwBase += 1; if (d.ringCount) d.ringCount += 2; } },
 ];
 const BOSS_WEAKNESSES = [
-  { id: 'reversal', name: 'Reversal-Bane', desc: '+50% damage from reversal backswings', apply: (d) => { d.weakness = 'reversal'; } },
-  { id: 'brittle', name: 'Brittle Shell', desc: '-20% health', apply: (d) => { d.hp = Math.round(d.hp * 0.8); d.hpMul = (d.hpMul || 1) * 0.8; } },
-  { id: 'sluggish', name: 'Sluggish', desc: '-15% speed, slower attacks', apply: (d) => { d.speed = Math.round(d.speed * 0.85); for (const k of ['windup', 'chargeWindup', 'throwWindup', 'chargeCooldown', 'throwCooldown', 'ringCooldown', 'teleportCooldown', 'summonCooldown', 'novaCooldown']) if (d[k]) d[k] *= 1.15; } },
-  { id: 'hexed', name: 'Hexed', desc: 'magic abilities deal +50% damage to it', apply: (d) => { d.weakness = 'hexed'; } },
+  { id: 'reversal', name: 'Reversal-Bane', desc: '+50% damage from Reversals', banner: '+50% Reversal damage', short: '+50% Reversal dmg', apply: (d) => { d.weakness = 'reversal'; } },
+  { id: 'brittle', name: 'Brittle', desc: '−20% health', banner: '−20% health', short: '−20% health', apply: (d) => { d.hp = Math.round(d.hp * 0.8); d.hpMul = (d.hpMul || 1) * 0.8; } },
+  { id: 'sluggish', name: 'Sluggish', desc: '−15% speed, slower attacks', banner: '−15% speed, slower attacks', short: '−15% speed', apply: (d) => { d.speed = Math.round(d.speed * 0.85); for (const k of ['windup', 'chargeWindup', 'throwWindup', 'chargeCooldown', 'throwCooldown', 'ringCooldown', 'teleportCooldown', 'summonCooldown', 'novaCooldown']) if (d[k]) d[k] *= 1.15; } },
+  { id: 'hexed', name: 'Hexed', desc: 'spells deal +50% damage', banner: '+50% spell damage', short: '+50% spell dmg', apply: (d) => { d.weakness = 'hexed'; } },
 ];
+
+/** Full trait line for the wave banner (fits one line). */
+export function bossBannerSub(def) {
+  if (!def || !def.strName || !def.weakName) return '';
+  return `${def.strName} (${def.strDesc}) · Weakness: ${def.weakName} (${def.weakBannerDesc || def.weakDesc})`;
+}
+
+/** Short persistent line for the boss bar. */
+export function bossBarLine(def) {
+  if (!def || !def.strName || !def.weakName) return '';
+  return `${def.strName} · Weak: ${def.weakName} (${def.weakShortDesc || def.weakDesc})`;
+}
 
 function applyBossMods(def, arch, strengthId, weaknessId) {
   const fits = (s) => !s.archOK || s.archOK.includes(arch);
@@ -300,9 +332,8 @@ function applyBossMods(def, arch, strengthId, weaknessId) {
   str.apply(def);
   wk.apply(def);
   def.strength = str.id; def.strName = str.name; def.strDesc = str.desc;
-  def.weakId = wk.id;
-  def.weakLabel = `${wk.name}: ${wk.desc}`;
-  def.blurb = `${str.name}. ${wk.name}.`;
+  def.weakId = wk.id; def.weakName = wk.name; def.weakDesc = wk.desc;
+  def.weakBannerDesc = wk.banner; def.weakShortDesc = wk.short;
 }
 
 /** The fixed boss of a story world: same name, look, strength and weakness every run. */
@@ -426,16 +457,16 @@ export function makeWaveDef(n, rng, opts = {}) {
     const pool = world.enemies.filter((e) => e.min <= 3);
     if (stage === WAVES_PER_LEVEL) {
       const bossDef = makeBossDef(level, rng);
-      // Aftermath bosses use bossHpTargetForLevel(level): above the final story boss and growing each level.
+      // Endless bosses use bossHpTargetForLevel(level): above the final story boss and growing each level.
       const enemies = pickAdds(rng, pool, Math.min(10, 4 + (over % 4)));
       return {
-        ...base, name: bossDef.name, sub: `Endless Level ${level} · Weakness — ${bossDef.weakLabel}`,
+        ...base, name: bossDef.name, sub: bossBannerSub(bossDef),
         bossWave: true, bossDef, enemies, pillars: 0,
       };
     }
     const enemies = pickAdds(rng, pool, 28, stage === 1 ? 3 : 4);
     return {
-      ...base, name: stage === 1 ? 'The Pit Eternal · Endless Halls' : 'The Pit Eternal · Endless Horde',
+      ...base, name: stage === 1 ? 'Endless Halls' : 'Endless Horde',
       sub: rpick(rng, WAVE_SUBS_LATE), enemies, pillars: 0,
     };
   }
@@ -454,7 +485,7 @@ export function makeWaveDef(n, rng, opts = {}) {
     const bossDef = buildWorldBoss(world);
     const enemies = pickAdds(rng, pool, Math.min(10, 3 + world.id + (world.final ? 1 : 0)));
     return {
-      ...base, name: bossDef.name, sub: `Weakness — ${bossDef.weakLabel}`,
+      ...base, name: bossDef.name, sub: bossBannerSub(bossDef),
       bossWave: true, bossDef, finalBoss: !!world.final, worldBoss: world.id,
       enemies, pillars: 0,
     };
@@ -468,7 +499,8 @@ export function makeWaveDef(n, rng, opts = {}) {
   const totalEnemies = Math.min(28, 6 + Math.floor((level - 1) * 1.35) + rint(rng, 1, 3));
   const enemies = pickAdds(rng, pool, totalEnemies, typeCount);
   const pillars = 0; // see Game.pillarSpawnCount()
-  const floor = lw === 1 ? world.name : `${world.name} · ${lw === 2 ? 'Inner Halls' : 'Boss Gate'}`;
+  const floorNames = WORLD_FLOORS[world.id] || [world.name, 'Inner Halls'];
+  const floor = lw === 1 ? floorNames[0] : lw === 2 ? floorNames[1] : 'Boss Gate';
   return {
     ...base,
     name: stage === 1 ? floor : `${floor} · ${stage === 2 ? 'Scouts' : 'Main Horde'}`,
