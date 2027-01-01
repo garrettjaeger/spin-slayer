@@ -1,5 +1,5 @@
 import {
-  FIELD, ARM_LEN, LIMB_DMG_MULT, LIMB_RADIUS, WEAPONS, ENEMIES, WAVES_PER_LEVEL, WAVE_INTRO_TIME, WORLD_LEVELS, STORY_LEVELS, worldForLevel, levelInWorld, RARITY_BY_ID, RARITIES, rollRarity, rollHighRarity, floorRarity, reqOk, ENEMY_COIN_SCALE, GOLD_SCALE, INTEREST_CAP, goldFloor,
+  FIELD, ARM_LEN, LIMB_DMG_MULT, LIMB_RADIUS, WEAPONS, ENEMIES, WAVES_PER_LEVEL, WAVE_INTRO_TIME, WORLD_LEVELS, STORY_LEVELS, CHESTS_ENABLED, worldForLevel, levelInWorld, RARITY_BY_ID, RARITIES, rollRarity, rollHighRarity, floorRarity, reqOk, ENEMY_COIN_SCALE, GOLD_SCALE, INTEREST_CAP, goldFloor,
   UPGRADE_BY_ID, PERKS, PERK_BY_ID, POWERUPS,
   ARMOR, ITEMS, SPELLS, SPELL_BY_ID, GEAR_BY_ID, META_UPGRADES, META_BY_ID, metaCost, metaReqOk, makeWaveDef,
   WEAPON_MAX_LEVEL, GEAR_MAX_LEVEL, BASE_ITEM_SLOTS, MAX_ITEM_SLOTS,
@@ -226,7 +226,8 @@ export class Game {
     if (this.settings && this.settings.infiniteMoney) this.run.coins = INFINITE_COINS;
     this.player = {
       x: FIELD.cx, y: FIELD.cy + 22, vx: 0, vy: 0, kx: 0, ky: 0, radius: 17, hp: this.stats.maxHp,
-      faceX: 1, faceY: 0, lastMoveX: 1, lastMoveY: 0, inv: 0, dashCd: 0, dashT: 0, dashX: 1, dashY: 0,
+      faceX: 1, faceY: 0, lastMoveX: 1, lastMoveY: 0, inv: 0, dashCd: 0, dashT: 0, dashDur: 0.19, dashX: 1, dashY: 0,
+      stepT: 0, stepSide: 1, moveK: 0, dashFxT: 0,
       hurtFlash: 0, walkT: 0, buffs: { frenzy: 0, aegis: 0 }, wardCharges: 0, regenAcc: 0, healAcc: 0,
       combo: 0, comboT: 0, boosts: {}, goldRushN: 0, goldRushT: 0, dashCritReady: false, lifestealCd: 0,
       temp: { dmg: 1, omega: 1, spinRate: 1, move: 1, crit: 0 },
@@ -251,6 +252,7 @@ export class Game {
     this.texts = [];
     this.rings = [];
     this.dashes = [];
+    this.impacts = []; // short directional slash and impact flashes
     this.obstacles = [];
     this.terrainInit = true; // legacy save flag (pillars are now rolled per wave in startWave)
     this.minis = []; // orbiting mini weapons (blades near, orbs far)
@@ -705,6 +707,9 @@ export class Game {
    *  (0.65 a level, was 1.30). Luck raises the odds: each luck point lowers
    *  the empty chance and raises the two-chest chance. */
   rollLevelChests() {
+    // Chest spawns are disabled for now: no wave gets a chest, and old saves
+    // with saved chest waves cannot spawn one either (startWave also checks).
+    if (!CHESTS_ENABLED) { this.run.chestWaves = []; return; }
     const L = this.luckValue();
     const r = Math.random();
     const p0 = clamp(0.40 - 0.03 * L, 0.12, 0.40);
@@ -746,6 +751,7 @@ export class Game {
     this.pickups = [];
     this.rings = [];
     this.dashes = [];
+    this.impacts = [];
     this.boss = null;
     this.pendingBoss = wdef.bossDef || null;
     this.clearT = 0;
@@ -810,18 +816,20 @@ export class Game {
     this.resolvePlayerSolids();
 
     // Physical chests: one chest at most per wave, on the waves chosen when
-    // the level started (see rollLevelChests).
-    if ((this.run.chestWaves || []).includes(this.stage)) this.spawnChest();
+    // the level started (see rollLevelChests). Disabled for now.
+    if (CHESTS_ENABLED && (this.run.chestWaves || []).includes(this.stage)) this.spawnChest();
 
     const list = [];
     for (const [type, count] of Object.entries(wdef.enemies || {})) {
       for (let i = 0; i < count; i++) list.push(type);
     }
     this.queue = shuffle(list);
-    const baseMax = Math.min(6 + Math.floor(n * 0.95), 22);
+    // Larger late hordes arrive faster: up to 28 foes alive at once, with a
+    // 0.24s floor on the spawn gap.
+    const baseMax = Math.min(6 + Math.floor(n * 0.9), 28);
     this.maxAlive = wdef.bossDef ? baseMax + 1 : baseMax;
     this.spawnTimer = 0.6;
-    this.spawnInterval = Math.max(0.3, 0.84 - n * 0.028);
+    this.spawnInterval = Math.max(0.24, 0.84 - n * 0.03);
     this.waveTimer = 0;
     this.waveStartT = WAVE_INTRO_TIME;
     // Bosses enter after the wave banner, so they are never hidden by it.
@@ -954,13 +962,11 @@ export class Game {
     const def = opts.def || ENEMIES[type];
     const isBoss = !!(opts.boss || def.boss);
     const w = Math.max(0, this.wave - 1);
-    // Enemies scale with the wave count (see src/balance.js): health grows from
-    // about +2% a level early to about +90% a level late (about x378 by the
-    // final wave), damage about x3.5 by the final wave, so the last story levels
-    // are clearly the slowest and hardest. Endless keeps the same curves and adds
-    // +8% HP and +4% damage per endless level, speed up to +35% and armor up to 55%.
-    // Story health also carries the per-level LEVEL_HP_MULT so that clear time
-    // rises inside each world and dips slightly at the start of the next one.
+    // Enemies scale near-exponentially (see src/balance.js): regular health is
+    // about x1.45 per story level (about x554 by level 18), damage about x6.2 by
+    // the final wave. Endless keeps rising hard: +16% HP, +9.5% damage and +22%
+    // boss HP per level, with speed up to +55% and armor up to 68%. Hordes also
+    // grow each level in both story and Endless (see makeWaveDef).
     const over = this.isEndless() ? Math.max(0, (this.level || 1) - STORY_LEVELS) : 0;
     const sc = enemyScale(this.wave, isBoss, over);
     const hpScale = sc.hpScale, dmgScale = sc.dmgScale, speedMul = sc.speedMul, armor = sc.armor;
@@ -980,6 +986,7 @@ export class Game {
       lungeX: 0, lungeY: 0, lungeHit: false, lungeSpeed: def.lungeSpeed || 0,
       chargeCd: def.chargeCooldown ? rand(1.6, 2.8) : 0, chargeX: 0, chargeY: 0, chargeHit: false,
       chargeSpeed: def.chargeSpeed || 0, chargeTime: def.chargeTime || 0, chargeDamage: (def.chargeDamage || 0) * dmgScale,
+      hitTilt: 0, hitTiltAng: 0,
       throwCd: def.throwCooldown ? rand(1.8, 2.8) : 0, throwCount: (def.throwBase || 1), throwSpread: def.throwSpread || 0.26,
       novaCd: def.novaCooldown ? rand(1.2, 2.2) : 0,
       ringCd: def.ringCooldown ? 1.8 : 0, tpCd: def.teleportCooldown ? 4.5 : 0, summonCd: def.summon ? rand(2.2, 3.2) : (def.summonCooldown ? 5.5 : 0), spawnGreen: false,
@@ -1115,22 +1122,53 @@ export class Game {
 
     if (p.dashT > 0) {
       p.dashT = Math.max(0, p.dashT - dt);
-      const dsp = 675;
+      // Dash physics: a sharp burst that eases toward the end, leaving a short
+      // momentum slide when the dash finishes.
+      const dk = clamp(1 - p.dashT / Math.max(0.01, p.dashDur || 0.19), 0, 1);
+      const dsp = 900 - 420 * dk * dk;
       p.x += p.dashX * dsp * dt;
       p.y += p.dashY * dsp * dt;
       p.vx = p.dashX * dsp;
       p.vy = p.dashY * dsp;
       p.walkT += dt * 2;
-      this.dashes.push({ x: p.x, y: p.y, faceX: p.dashX, faceY: p.dashY, life: 0.2, maxLife: 0.2 });
-      if (this.dashes.length > 16) this.dashes.shift();
+      p.moveK = damp(p.moveK || 0, 1.7, 18, dt);
+      p.dashFxT = (p.dashFxT || 0) - dt;
+      if (p.dashFxT <= 0) {
+        p.dashFxT = 0.022;
+        this.dashes.push({ x: p.x, y: p.y, faceX: p.dashX, faceY: p.dashY, vx: p.dashX * dsp, vy: p.dashY * dsp, life: 0.26, maxLife: 0.26 });
+        if (this.dashes.length > 24) this.dashes.shift();
+        // Wind streaks fly off the back of the dash.
+        this.addBurst(p.x - p.dashX * 10, p.y - p.dashY * 10, 2, {
+          color: '#9ff3ff', speed: 190, size: 3.2, life: 0.22, drag: 4, glow: true, spark: true,
+          dirX: -p.dashX, dirY: -p.dashY, spread: 0.55,
+        });
+      }
       if ((this.run.spells.bladestep || 0) > 0) this.dashCut();
+      if (p.dashT <= 0) this.finishDash();
     } else {
       const sp = 225 * stats.moveMult * (p.temp ? p.temp.move : 1);
-      p.vx = damp(p.vx, mx * sp, 16, dt);
-      p.vy = damp(p.vy, my * sp, 16, dt);
+      const moving = Math.abs(mx) + Math.abs(my) > 0.001;
+      // Quick acceleration, a little more grip when stopping: snappy but weighty.
+      p.vx = damp(p.vx, mx * sp, moving ? 14 : 22, dt);
+      p.vy = damp(p.vy, my * sp, moving ? 14 : 22, dt);
       p.x += (p.vx + p.kx) * dt;
       p.y += (p.vy + p.ky) * dt;
-      if (mx || my) p.walkT += dt * 9;
+      if (moving) {
+        p.walkT += dt * (8.5 + 2.0 * Math.min(1.4, stats.moveMult || 1));
+        p.stepT = (p.stepT || 0) + dt * (0.9 + 0.15 * ((p.temp && p.temp.move) || 1));
+        if (p.stepT >= 0.27) {
+          p.stepT -= 0.27;
+          p.stepSide = -(p.stepSide || 1);
+          const px = -my, py = mx; // perpendicular to movement
+          this.addBurst(p.x - mx * 8 + px * p.stepSide * 7, p.y + 14 - my * 4 + py * p.stepSide * 4, 2, {
+            color: '#b8c4e6', speed: 42, size: 3.0, life: 0.34, drag: 4.5, gravity: -18,
+          });
+          this.audio.step(p.stepSide > 0);
+        }
+      } else {
+        p.stepT = Math.min(p.stepT || 0, 0.12);
+      }
+      p.moveK = damp(p.moveK || 0, clamp(Math.hypot(p.vx, p.vy) / 225, 0, 1.25), 10, dt);
     }
     p.kx = damp(p.kx, 0, 8, dt);
     p.ky = damp(p.ky, 0, 8, dt);
@@ -1332,19 +1370,37 @@ export class Game {
     const l = Math.hypot(dx, dy) || 1;
     dx /= l; dy /= l;
     this.dashHit.clear();
-    p.dashT = 0.17;
+    p.dashDur = 0.19;
+    p.dashT = p.dashDur;
+    p.dashFxT = 0;
     p.dashX = dx; p.dashY = dy;
     // Cooldown never drops below 0.46s, which always stays longer than the dash
-    // dodge window (at most 0.36s): no perma-invulnerability by mashing dash.
+    // dodge window (about 0.38s): no perma-invulnerability by mashing dash.
     p.dashCd = Math.max(0.46, 1.15 * (this.stats.dashCdMult ?? 1));
-    p.inv = Math.max(p.inv, 0.36);
+    p.inv = Math.max(p.inv, 0.38);
     p.faceX = dx; p.faceY = dy; p.lastMoveX = dx; p.lastMoveY = dy;
+    p.moveK = Math.max(p.moveK || 0, 1.5);
     // Duelist's Glove: the next hit after a dash always crits. Windchaser: rush of swing speed.
     if ((this.stats.dashCrit || 0) > 0) p.dashCritReady = true;
     if ((this.stats.dashBoost || 0) > 0) this.addBoost('dash', { omega: this.stats.dashBoost }, 2.5);
-    this.dashes.push({ x: p.x, y: p.y, faceX: dx, faceY: dy, life: 0.22, maxLife: 0.22 });
-    this.addBurst(p.x, p.y, 9, { color: '#6fe7ff', speed: 130, size: 4, life: 0.3, drag: 3, glow: true });
+    this.dashes.push({ x: p.x, y: p.y, faceX: dx, faceY: dy, vx: dx * 760, vy: dy * 760, life: 0.28, maxLife: 0.28 });
+    this.addRing(p.x, p.y, 52, '#8ff5ff', 0.22);
+    this.addBurst(p.x, p.y, 12, { color: '#8ff5ff', speed: 270, size: 4, life: 0.32, drag: 3.5, glow: true, dirX: -dx, dirY: -dy, spread: 1.0 });
+    this.addBurst(p.x, p.y, 5, { color: '#d6ecff', speed: 70, size: 4, life: 0.38, drag: 4 });
+    this.shake = Math.max(this.shake, 1.5);
     this.audio.dash();
+  }
+
+  /** Dash landing: a small burst of dust and a wind ring as the burst ends. */
+  finishDash() {
+    const p = this.player;
+    if (!p) return;
+    p.dashT = 0;
+    p.dashFxT = 0;
+    this.addRing(p.x, p.y, 44, '#8ff5ff', 0.2);
+    this.addBurst(p.x, p.y, 7, { color: '#9ff3ff', speed: 150, size: 3.4, life: 0.28, drag: 3.5, glow: true, dirX: -p.dashX, dirY: -p.dashY, spread: 1.15 });
+    this.addBurst(p.x - p.dashX * 8, p.y + 12, 3, { color: '#b8c4e6', speed: 55, size: 3.2, life: 0.34, drag: 4.5, gravity: -15 });
+    this.audio.dashEnd();
   }
 
   setNotice(text, time = 1.6, tone = 'info', id = '', onceOnly = false) {
@@ -1463,7 +1519,7 @@ export class Game {
     // The shop and the big rewards wait for the LAST wave of the level.
     this.levelDone = this.stage >= this.wavesPerLevel();
     if (this.levelDone) {
-      // No gold bonus for clearing a level or a wave: gold comes from kills, pillars and chests only.
+      // No gold bonus for clearing a level or a wave: gold comes from kills and pillars only.
       this.lastShopBonus = 0;
       // Interest: 20% of the gold you hold (1 gold per 5 gold), up to the cap (25 coins by default).
       const cap = Math.max(0, Math.round(this.stats.interestCap ?? INTEREST_CAP));
@@ -1954,6 +2010,7 @@ export class Game {
     if (e.dead) return;
     e.anim += dt;
     e.flash = Math.max(0, e.flash - dt);
+    e.hitTilt = damp(e.hitTilt || 0, 0, 11, dt);
     e.hitMainT = Math.max(0, (e.hitMainT || 0) - dt);
     e.hitMain2T = Math.max(0, (e.hitMain2T || 0) - dt);
     e.hitOffT = Math.max(0, (e.hitOffT || 0) - dt);
@@ -2827,7 +2884,7 @@ export class Game {
         if (e.dead || e.state === 'spawn') continue;
         const d = distXY(o.x, o.y, e.x, e.y) || 1;
         if (d <= R + e.radius) {
-          this.damageEnemy(e, this.stats.pillarBoom * (this.stats.damageMult || 1) * this.tempDmg(), o.x, o.y, (e.x - o.x) / d, (e.y - o.y) / d, 200, { quietAudio: true });
+          this.damageEnemy(e, this.stats.pillarBoom * this.elementPower() * this.tempDmg(), o.x, o.y, (e.x - o.x) / d, (e.y - o.y) / d, 200, { quietAudio: true });
         }
       }
       if (hasDead(this.enemies)) this.pruneDead();
@@ -2853,6 +2910,24 @@ export class Game {
     return this.weaponBaseDamage(w) * (s.damageMult ?? 1) * this.tempDmg() * mult * factor;
   }
 
+  /** Shared scaling for burn, lightning, thorns and pillar bursts. "Base damage"
+   *  numbers on cards are multiplied by this so they stay useful later without
+   *  outgrowing the weapon: it grows gently with hero level and weapon base
+   *  damage only (damage% bonuses are not applied a second time). */
+  elementPower() {
+    const lvl = Math.max(1, this.level || 1);
+    const base = this.weaponBaseDamage(this.weapon) / 17;
+    return Math.pow(1.06, lvl - 1) * (0.75 + 0.25 * base);
+  }
+
+  /** Spell damage multiplier: spell gear × gentle hero level and weapon base growth. */
+  spellPowerMult() {
+    const s = this.stats || {};
+    const lvl = Math.max(1, this.level || 1);
+    const base = this.weaponBaseDamage(this.weapon) / 17;
+    return (s.spellMult ?? 1) * Math.pow(1.09, lvl - 1) * (0.75 + 0.25 * base);
+  }
+
   /** Drop dead enemies from the list (call after hits and kills). */
   pruneDead() {
     this.enemies = this.enemies.filter((e) => !e.dead);
@@ -2873,7 +2948,7 @@ export class Game {
     const st = this.stats;
     if ((st.burn || 0) > 0) {
       e.burnT = Math.max(e.burnT || 0, 3);
-      e.burnDps = Math.max(e.burnDps || 0, st.burn);
+      e.burnDps = Math.max(e.burnDps || 0, st.burn * this.elementPower());
       this.addBurst(e.x, e.y, 4, { color: '#ff9c54', speed: 130, size: 3, life: 0.3, glow: true });
     }
     if ((st.chill || 0) > 0) {
@@ -2888,6 +2963,7 @@ export class Game {
   chainShock(src, targets, dmg) {
     if (targets <= 0 || dmg <= 0) return;
     const reach = 230 * (1 + (this.stats.shockRange || 0));
+    const edmg = dmg * this.elementPower();
     const others = this.enemies
       .filter((o) => o !== src && !o.dead && o.state !== 'spawn' && distXY(o.x, o.y, src.x, src.y) < reach)
       .sort((a, b) => distXY(a.x, a.y, src.x, src.y) - distXY(b.x, b.y, src.x, src.y))
@@ -2897,7 +2973,7 @@ export class Game {
     for (const o of others) {
       this.addRing(o.x, o.y, 34, '#ffe66d', 0.24);
       this.addBurst(o.x, o.y, 5, { color: '#ffe66d', speed: 160, size: 3, life: 0.28, glow: true });
-      this.damageEnemy(o, dmg * (this.stats.damageMult || 1), o.x, o.y, 0, 0, 0, { shock: true, quietAudio: true, silentHitStop: true });
+      this.damageEnemy(o, edmg, o.x, o.y, 0, 0, 0, { shock: true, quietAudio: true, silentHitStop: true });
     }
   }
 
@@ -2929,7 +3005,8 @@ export class Game {
       // Loose handle: a hit wobbles the chain a little. At most one flop kick per
       // frame, so the sword's edge hit points (or one swing through a crowd)
       // cannot stack wobble and kink the blade sideways off its arc.
-      if (w._flopAt !== this.time) { w._flopAt = this.time; w.flop(2.2); }
+      if (w._flopAt !== this.time) { w._flopAt = this.time; w.flop(2.4 + Math.min(2.4, force / 420)); }
+      w.hitFlash = Math.max(w.hitFlash, crit ? 0.2 : 0.13);
       this.weaponLifesteal();
       this.weaponHitProcs(e, h, mult, dmg, force * (open ? 1.1 : 1), w);
     }
@@ -3097,7 +3174,8 @@ export class Game {
       if (p.inv > 0 || p.buffs.aegis > 0) continue;
       this.damagePlayer(e.damage, e.x, e.y, 'body', armTouch);
       // Thorns (boon / perk / armor / Rune of Thorns) hits anything that touches the hero.
-      const thorns = (stats.thorns || 0) + ((this.run.spells && this.run.spells.thorns) ? (10 + 5 * this.run.spells.thorns) : 0);
+      const thornSpell = (this.run.spells && this.run.spells.thorns) ? (10 + 5 * this.run.spells.thorns) * this.spellPowerMult() : 0;
+      const thorns = (stats.thorns || 0) * this.elementPower() + thornSpell;
       if (thorns > 0 && !e.dead && this.state === 'playing') {
         const dx = e.x - p.x, dy = e.y - p.y, dl = Math.hypot(dx, dy) || 1;
         this.damageEnemy(e, thorns, e.x, e.y, dx / dl, dy / dl, 70, { fromThorns: true, quietAudio: true });
@@ -3216,7 +3294,11 @@ export class Game {
     this.addBurst(pr.x, pr.y, n, { color: col, speed: 270, size: pr.kind === 'boulder' ? 5 : 3.6, life: 0.4, spark: pr.kind !== 'orb', glow: true });
     this.addBurst(pr.x, pr.y, 4, { color: '#ffffff', speed: 130, size: 3, life: 0.22, glow: true });
     if (pr.kind === 'boulder') this.addRing(pr.x, pr.y, 44, '#ffd166', 0.24);
+    this.addRing(pr.x, pr.y, 34, '#8ff5ff', 0.18);
+    this.addImpact(pr.x, pr.y, Math.atan2(-pr.vy || 0, -pr.vx || 1), { color: '#9ff3ff', size: 42, life: 0.2, arc: 2.2, heavy: true });
     if (!quiet) {
+      this.hitStop = Math.max(this.hitStop, 0.012);
+      this.shake = Math.max(this.shake, 3);
       this.addText(pr.x, pr.y - 16, pr.kind === 'boulder' ? 'SMASH +1' : 'PARRY +1', '#8ff5ff', { size: 17, life: 0.65, outline: '#0e2a3a', pop: true });
       this.audio.parry();
     }
@@ -3336,6 +3418,7 @@ export class Game {
     const lvl = (id) => S[id] || 0;
     // Cooldowns can never fall below 35% of their base time (about −65%).
     const sdt = dt * Math.max(0.35, stats.spellCdMult ?? 1);
+    const spow = this.spellPowerMult(); // spell gear × hero level × weapon base growth
 
     // Ember Spark: automatic homing shots at the nearest enemy.
     const emberL = lvl('ember');
@@ -3353,7 +3436,7 @@ export class Game {
           const spd = 430;
           this.friendlyProjectiles.push({
             kind: 'ember', x: p.x, y: p.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, r: 8,
-            dmg: (26 + 11 * (emberL - 1)) * stats.spellMult, life: 3.2, age: 0, color: '#ffb347', dead: false, spin: 0,
+            dmg: (26 + 11 * (emberL - 1)) * spow, life: 3.2, age: 0, color: '#ffb347', dead: false, spin: 0,
           });
           this.addBurst(p.x, p.y, 5, { color: '#ffb347', speed: 140, size: 3, life: 0.25, glow: true });
           this.audio.shoot();
@@ -3376,7 +3459,7 @@ export class Game {
           if (d < bd) { bd = d; tgt = e; }
         }
         if (tgt && bd < 560) {
-          const dmg = (26 + 11 * (boltL - 1)) * stats.spellMult;
+          const dmg = (26 + 11 * (boltL - 1)) * spow;
           const arcs = 1 + Math.floor((boltL - 1) / 2);
           this.addRing(tgt.x, tgt.y, 44, '#ffe66d', 0.28);
           this.addBurst(tgt.x, tgt.y, 8, { color: '#ffe66d', speed: 190, size: 3.2, life: 0.3, glow: true });
@@ -3425,7 +3508,7 @@ export class Game {
         if (target) {
           this.strikes.push({
             x: target.x, y: target.y, r: R, delay: 0.62, t: 0,
-            dmg: (60 + 20 * (meteorL - 1)) * stats.spellMult, color: '#ffd166',
+            dmg: (60 + 20 * (meteorL - 1)) * spow, color: '#ffd166',
           });
           this.spellCd.meteor = Math.max(2.6, 5.4 - 0.45 * (meteorL - 1));
           this.audio.telegraph(false);
@@ -3454,7 +3537,7 @@ export class Game {
       this.spellCd.pulse -= sdt;
       if (this.spellCd.pulse <= 0) {
         const R = 150 + 20 * (pulseL - 1);
-        const dmg = (30 + 12 * (pulseL - 1)) * stats.spellMult;
+        const dmg = (30 + 12 * (pulseL - 1)) * spow;
         let any = false;
         this.addRing(p.x, p.y, R, '#8ff5ff', 0.4);
         this.addBurst(p.x, p.y, 14, { color: '#8ff5ff', speed: 300, size: 3.6, life: 0.4, glow: true });
@@ -3486,7 +3569,7 @@ export class Game {
       if (this.spellCd.aura <= 0) {
         this.spellCd.aura = 0.55;
         const R = 66 + 9 * (auraL - 1);
-        const dmg = (11 + 6 * (auraL - 1)) * stats.spellMult;
+        const dmg = (11 + 6 * (auraL - 1)) * spow;
         for (const e of this.enemies.slice()) {
           if (e.dead || e.state === 'spawn') continue;
           if (distXY(p.x, p.y, e.x, e.y) < R + e.radius * 0.6) {
@@ -3502,7 +3585,7 @@ export class Game {
       const bursts = this.bloomQueue.splice(0, 12);
       for (const b of bursts) {
         const R = 84 + 11 * (b.lvl - 1);
-        const dmg = (17 + 7 * (b.lvl - 1)) * stats.spellMult;
+        const dmg = (17 + 7 * (b.lvl - 1)) * spow;
         this.addRing(b.x, b.y, R, '#ff7fd0', 0.34, true);
         this.addBurst(b.x, b.y, 8, { color: '#ff7fd0', speed: 170, size: 3.4, life: 0.36, drag: 2.4, glow: true });
         for (const o of this.enemies.slice()) {
@@ -3572,7 +3655,7 @@ export class Game {
   dashCut() {
     const p = this.player;
     const lvl = this.run.spells.bladestep || 1;
-    const dmg = (16 + 8 * (lvl - 1)) * (this.stats.spellMult || 1);
+    const dmg = (16 + 8 * (lvl - 1)) * this.spellPowerMult();
     let cut = false;
     for (const e of this.enemies.slice()) {
       if (e.dead || e.state === 'spawn' || this.dashHit.has(e.id)) continue;
@@ -3580,9 +3663,11 @@ export class Game {
       if (distXY(p.x, p.y, e.x, e.y) > p.radius + e.radius + 16) continue;
       this.dashHit.add(e.id);
       this.damageEnemy(e, dmg, p.x, p.y, p.dashX, p.dashY, 120, { spell: true, quietAudio: true, silentHitStop: true });
-      this.addBurst(e.x, e.y, 6, { color: '#c9ecff', speed: 210, size: 3.2, life: 0.28, spark: true, glow: true });
+      this.addBurst(e.x, e.y, 7, { color: '#c9ecff', speed: 230, size: 3.2, life: 0.28, spark: true, glow: true, dirX: p.dashX, dirY: p.dashY, spread: 0.6 });
+      this.addImpact(e.x, e.y, Math.atan2(p.dashY, p.dashX), { color: '#c9ecff', size: 46, life: 0.19, arc: 2.0, heavy: true });
       cut = true;
     }
+    if (cut) this.audio.slice();
     if (cut && hasDead(this.enemies)) this.pruneDead();
   }
 
@@ -3608,7 +3693,7 @@ export class Game {
   hurtNova() {
     const p = this.player;
     const R = 128;
-    const dmg = 26 * (this.stats.hurtNova || 1) * (this.stats.damageMult || 1) * this.tempDmg();
+    const dmg = 26 * (this.stats.hurtNova || 1) * this.elementPower() * this.tempDmg();
     this.novaCd = 2;
     this.addRing(p.x, p.y, R, '#ff8a3d', 0.4, true);
     this.addBurst(p.x, p.y, 18, { color: '#ff9f43', speed: 320, size: 4.4, life: 0.45, drag: 2.4, glow: true });
@@ -3618,7 +3703,7 @@ export class Game {
       const d = distXY(p.x, p.y, e.x, e.y) || 1;
       if (d <= R + e.radius * 0.6) {
         this.damageEnemy(e, dmg, e.x, e.y, (e.x - p.x) / d, (e.y - p.y) / d, 220 * (this.stats.knockMult || 1), { mult: 1.2, quietAudio: true });
-        if (!e.dead) { e.burnT = Math.max(e.burnT || 0, 3); e.burnDps = Math.max(e.burnDps || 0, 8); }
+        if (!e.dead) { e.burnT = Math.max(e.burnT || 0, 3); e.burnDps = Math.max(e.burnDps || 0, 8 * this.elementPower()); }
       }
     }
     if (hasDead(this.enemies)) this.pruneDead();
@@ -3770,7 +3855,7 @@ export class Game {
    * Endless mode: +4% per Endless level, up to 55%.
    */
   reinforceChance() {
-    if (this.isEndless()) return Math.min(0.6, 0.44 + 0.03 * Math.max(1, (this.level || 1) - STORY_LEVELS));
+    if (this.isEndless()) return Math.min(0.75, 0.48 + 0.035 * Math.max(1, (this.level || 1) - STORY_LEVELS));
     const lvl = Math.max(1, this.level || 1);
     const wi = Math.max(0, worldForLevel(lvl).id - 1);
     const li = Math.max(1, levelInWorld(lvl));
@@ -4301,14 +4386,27 @@ export class Game {
     if (!merged) this.addText(e.x + rand(-10, 10), e.y - e.radius - 12, `${dmg}${crit ? '!' : ''}`, opts.dot ? '#ff9c54' : crit ? '#ffe066' : '#ffffff', {
       size, outline: '#28123a', life: opts.dot ? 0.5 : 0.75, crit, mergeKey, value: dmg,
     });
-    if (!opts.dot && !merged) this.addBurst(hx, hy, crit ? 9 : 5, {
-      color: crit ? '#ffd166' : '#fff1c9', speed: 180 + (opts.spin || 0) * 220, size: 3.4, life: 0.32, spark: true, glow: true,
-    });
+    const hitDir = (dirX || dirY) ? Math.atan2(dirY, dirX) : rand(0, TAU);
+    const heavy = !!(opts.weaponHit && (crit || (hasMult && opts.mult >= 1.45)));
+    if (!opts.dot && !merged) {
+      const cone = (dirX || dirY) ? { dirX, dirY, spread: crit ? 1.15 : 0.8 } : {};
+      this.addBurst(hx, hy, crit ? 11 : 6, {
+        color: crit ? '#ffd166' : '#fff1c9', speed: 190 + (opts.spin || 0) * 260, size: 3.4, life: 0.34, spark: true, glow: true, ...cone,
+      });
+      if (crit) this.addBurst(hx, hy, 4, { color: '#ffffff', speed: 130, size: 3.2, life: 0.24, glow: true });
+      this.addImpact(hx, hy, hitDir, {
+        color: crit ? '#ffe066' : '#fff1c9', size: 28 + (heavy ? 14 : 0) + (opts.spin || 0) * 8,
+        life: heavy ? 0.2 : 0.15, arc: heavy ? 2.2 : 1.7, heavy,
+      });
+      if (heavy) this.addRing(hx, hy, crit ? 46 : 36, crit ? '#ffe066' : '#ffd166', 0.2);
+    }
     if (!opts.noKnock && force > 0 && !e.solid) {
       const resist = e.def.knockResist ?? 1;
       if (resist > 0) {
         e.kx += dirX * force * resist;
         e.ky += dirY * force * resist;
+        e.hitTilt = clamp(force * resist / 900, 0, 0.32);
+        e.hitTiltAng = hitDir;
       }
     }
     this.run.damageDealt += dmg;
@@ -4318,9 +4416,12 @@ export class Game {
       if (crit) this.audio.crit();
     }
     if (hasMult && !opts.fromQuake && !opts.silentHitStop) {
-      // No freeze-frames on normal hits: they read as lag on phones. Keep a
-      // light shake for impact feel.
-      this.shake = Math.max(this.shake, 3 + (opts.spin || 0) * 6 + (this.weapon.type === 'axe' ? 3 : 0));
+      // A tiny freeze-frame on real weapon hits gives them weight; crits and
+      // heavy swings hold a little longer. Low quality uses a shorter stop.
+      const weight = clamp((opts.mult - 0.55) / 1.4, 0, 1);
+      const stop = 0.012 + weight * 0.018 + (crit ? 0.012 : 0);
+      this.hitStop = Math.max(this.hitStop, (this.quality ?? 2) === 0 ? stop * 0.6 : stop);
+      this.shake = Math.max(this.shake, 3 + (opts.spin || 0) * 6 + (this.weapon.type === 'axe' ? 3 : 0) + (crit ? 2 : 0));
     }
     // Interrupt: a weapon hit during the wind-up cancels the attack of light foes
     // (def.interruptible). Heavy foes, bosses and Reinforced foes finish their attack.
@@ -4362,11 +4463,16 @@ export class Game {
       }
     }
 
-    // Death burst.
+    // Death burst: colored shards, bright sparks, a shock ring and a slash flash.
     const n = e.boss ? 46 : 16;
     this.addBurst(e.x, e.y, n, { color: col, speed: e.boss ? 430 : 250, size: e.boss ? 6 : 4.2, life: e.boss ? 0.85 : 0.5, drag: 2.6 });
     this.addBurst(e.x, e.y, e.boss ? 22 : 8, { color: '#fff3c4', speed: e.boss ? 360 : 200, size: 3, life: 0.42, spark: true, glow: true });
     this.addRing(e.x, e.y, e.boss ? 160 : e.radius * 2.2, e.boss ? '#ffd166' : col, e.boss ? 0.48 : 0.26);
+    this.addImpact(e.x, e.y, rand(0, TAU), { color: e.boss ? '#ffd166' : col, size: e.boss ? 120 : 58, life: e.boss ? 0.36 : 0.24, arc: e.boss ? 3.0 : 2.4, heavy: true });
+    if (!e.boss) {
+      this.hitStop = Math.max(this.hitStop, 0.022);
+      this.shake = Math.max(this.shake, 5 + Math.min(5, e.radius * 0.12));
+    }
 
     // Split Ooze: bursts into smaller Oozelets that inherit part of its health.
     if (def.splits && e.type !== def.splits.type) {
@@ -4456,7 +4562,7 @@ export class Game {
       this.destroyAllProjectiles(true);
       this.audio.bossDown();
     } else {
-      this.audio.kill();
+      this.audio.kill(e.radius > 24 ? 0.7 : 0.4);
     }
   }
 
@@ -4672,15 +4778,17 @@ export class Game {
   addBurst(x, y, count, opts = {}) {
     const {
       color = '#ffd166', speed = 200, size = 4, life = 0.45, drag = 3, gravity = 0,
-      spark = false, glow = false,
+      spark = false, glow = false, dirX = 0, dirY = 0, spread = 0.9,
     } = opts;
+    const hasDir = dirX !== 0 || dirY !== 0;
+    const baseAng = hasDir ? Math.atan2(dirY, dirX) : 0;
     // Lower quality: fewer sparks per burst. Peak particle count is capped too.
     const tier = this.quality ?? 2;
     if (tier === 0) count = Math.max(1, Math.ceil(count * 0.45));
     else if (tier === 1) count = Math.max(1, Math.ceil(count * 0.72));
     const pool = this._particlePool || (this._particlePool = []);
     for (let i = 0; i < count; i++) {
-      const a = rand(0, TAU);
+      const a = hasDir ? baseAng + rand(-spread, spread) : rand(0, TAU);
       const sp = speed * rand(0.25, 1);
       const l = life * rand(0.65, 1.15);
       // Reuse a dead particle object when one is pooled; reset every field.
@@ -4701,6 +4809,16 @@ export class Game {
   addRing(x, y, maxR, color, life, fill = false) {
     this.rings.push({ x, y, maxR, color, life, maxLife: life, fill, r: 8 });
     if (this.rings.length > 40) this.rings.shift();
+  }
+
+  /** Short directional slash/impact flash at a hit point. */
+  addImpact(x, y, angle, opts = {}) {
+    const life = opts.life || 0.17;
+    this.impacts.push({
+      x, y, angle, color: opts.color || '#fff1c9', size: opts.size || 34,
+      arc: opts.arc || 1.8, heavy: !!opts.heavy, life, maxLife: life,
+    });
+    if (this.impacts.length > 30) this.impacts.shift();
   }
 
   addText(x, y, text, color, opts = {}) {
@@ -4794,5 +4912,12 @@ export class Game {
       if (d.life > 0) this.dashes[keep++] = d;
     }
     this.dashes.length = keep;
+    keep = 0;
+    for (let i = 0; i < this.impacts.length; i++) {
+      const im = this.impacts[i];
+      im.life -= dt;
+      if (im.life > 0) this.impacts[keep++] = im;
+    }
+    this.impacts.length = keep;
   }
 }

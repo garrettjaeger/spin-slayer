@@ -26,6 +26,9 @@ export function setPortraitMode(on) {
   FIELD.cy = FIELD.y + FIELD.h / 2;
 }
 
+/** Chest spawns are off for now while upgrade balance is being tuned. */
+export const CHESTS_ENABLED = false;
+
 /** A level is a group of waves. The shop opens only after the whole level. */
 export const WAVES_PER_LEVEL = 3;
 /** Time at the start of a wave before any foe can spawn. Matches the 2s wave banner. */
