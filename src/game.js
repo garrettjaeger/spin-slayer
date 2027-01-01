@@ -1,11 +1,11 @@
 import {
-  FIELD, ARM_LEN, LIMB_DMG_MULT, LIMB_RADIUS, WEAPONS, ENEMIES, WAVES, WAVES_PER_LEVEL, WAVE_INTRO_TIME, WORLD_LEVELS, STORY_LEVELS, WORLDS, worldForLevel, levelInWorld, RARITY_BY_ID, RARITIES, rollRarity, rollHighRarity, floorRarity, reqOk, ENEMY_COIN_SCALE, GOLD_SCALE, INTEREST_CAP, goldFloor,
+  FIELD, ARM_LEN, LIMB_DMG_MULT, LIMB_RADIUS, WEAPONS, ENEMIES, WAVES_PER_LEVEL, WAVE_INTRO_TIME, WORLD_LEVELS, STORY_LEVELS, worldForLevel, levelInWorld, RARITY_BY_ID, RARITIES, rollRarity, rollHighRarity, floorRarity, reqOk, ENEMY_COIN_SCALE, GOLD_SCALE, INTEREST_CAP, goldFloor,
   UPGRADE_BY_ID, PERKS, PERK_BY_ID, POWERUPS,
-  ARMOR, ITEMS, SPELLS, SPELL_BY_ID, GEAR_BY_ID, META_UPGRADES, META_BY_ID, metaCost, metaReqOk, makeWaveDef, makeBossDef,
-  WEAPON_LEVEL_STEP, WEAPON_MAX_LEVEL, GEAR_MAX_LEVEL, GEAR_LEVEL_STEP, BASE_ITEM_SLOTS, MAX_ITEM_SLOTS,
+  ARMOR, ITEMS, SPELLS, SPELL_BY_ID, GEAR_BY_ID, META_UPGRADES, META_BY_ID, metaCost, metaReqOk, makeWaveDef,
+  WEAPON_MAX_LEVEL, GEAR_MAX_LEVEL, BASE_ITEM_SLOTS, MAX_ITEM_SLOTS,
   scaledDesc, gearDesc, gearModsFor, gearIsFixed, weaponDesc, weaponBaseFor, fmtNum, spellCardDesc,
 } from './config.js';
-import { TAU, clamp, lerp, damp, rand, randInt, pick, shuffle, distXY, angDiff, segDistSq, easeOutQuad, mulberry32, rpick, shuffleWith } from './utils.js';
+import { TAU, clamp, damp, rand, randInt, pick, shuffle, distXY, angDiff, segDistSq, easeOutQuad, mulberry32, rpick, shuffleWith } from './utils.js';
 import { enemyScale, bossHpTargetForLevel, parTimeForLevel } from './balance.js';
 import { Weapon } from './weapon.js';
 import { makeHeroLook } from './art/hero.js';
@@ -469,10 +469,10 @@ export class Game {
     const pctKeys = {
       reversalBonus: 'reversal damage', reversalKeep: 'momentum kept on reversal', pillarMult: 'pillar damage',
       parryBoost: 'damage after a parry', damageMult: 'weapon damage', spellMult: 'spell damage',
-      critChance: 'crit chance', critMult: 'crit damage', chill: 'slow', luck: 'luck', dropMult: 'power-up drops',
+      critChance: 'crit chance', critMult: 'crit multiplier', chill: 'slow', luck: 'luck', dropMult: 'power-up drops',
       headSizeMult: 'weapon head size', knockMult: 'knockback', healMult: 'healing', moveMult: 'move speed',
-      spinRateMult: 'momentum build', maxOmegaMult: 'max swing speed', reverseRush: 'turn-boost',
-      hiltDamage: 'hilt damage', hiltSpin: 'momentum on hilt hits', rhythm: 'Battle Rhythm power',
+      spinRateMult: 'momentum build', maxOmegaMult: 'max swing speed', reverseRush: 'turn boost',
+      hiltDamage: 'chain hit damage', hiltSpin: 'momentum on chain hits', rhythm: 'Battle Rhythm power',
       goldRush: 'Gold Rush power', golemMult: 'golem damage', quakeMult: 'shock ring damage',
       waveMult: 'crescent wave damage', startSpin: 'starting momentum', springBack: 'momentum after a bounce',
       arcChance: 'arc chance',

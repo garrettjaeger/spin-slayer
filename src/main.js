@@ -7,7 +7,7 @@ import pkg from '../package.json';
 import { Game } from './game.js';
 import { Renderer, setFxTier } from './render.js';
 import { Sfx } from './audio.js';
-import { VIEW_W, VIEW_H, FIELD as FIELD_REF, WEAPONS, SPELLS, ARMOR, ITEMS, PERKS, PERK_BY_ID, GEAR_BY_ID, META_UPGRADES, META_BRANCHES, META_BY_ID, RARITY_BY_ID, WAVES_PER_LEVEL, WORLD_LEVELS, STORY_LEVELS, worldForLevel, levelInWorld, WEAPON_MAX_LEVEL, WEAPON_LEVEL_STEP, metaReqOk, RARITIES, fmtNum, scaledDesc, spellEffectText, ARM_LEN, gearDesc, gearModsFor, weaponDesc, weaponCompareDesc, weaponBaseFor, GOLD_SCALE, goldFloor, INTEREST_CAP, setPortraitMode, BASE_ITEM_SLOTS, MAX_ITEM_SLOTS, GEAR_MAX_LEVEL, bossBarLine } from './config.js';
+import { VIEW_W, VIEW_H, FIELD as FIELD_REF, WEAPONS, SPELLS, ARMOR, ITEMS, PERKS, PERK_BY_ID, GEAR_BY_ID, META_UPGRADES, META_BRANCHES, META_BY_ID, RARITY_BY_ID, WAVES_PER_LEVEL, STORY_LEVELS, worldForLevel, levelInWorld, WEAPON_MAX_LEVEL, metaReqOk, fmtNum, scaledDesc, spellEffectText, ARM_LEN, gearDesc, weaponCompareDesc, weaponBaseFor, INTEREST_CAP, setPortraitMode, BASE_ITEM_SLOTS, MAX_ITEM_SLOTS, GEAR_MAX_LEVEL, bossBarLine } from './config.js';
 import { clamp, niceTime } from './utils.js';
 import { iconHtml } from './icons.js';
 
