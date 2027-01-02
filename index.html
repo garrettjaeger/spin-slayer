@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0920" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>Spin Slayer — Spin. Switch. Slay.</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23241550'/%3E%3Cpath d='M12 52L26 32' stroke='%23ffb26b' stroke-width='7' stroke-linecap='round'/%3E%3Ccircle cx='35' cy='25' r='15' fill='%23dfe7ff' stroke='%23262b4a' stroke-width='4'/%3E%3Ccircle cx='35' cy='25' r='5' fill='%23ffd166' stroke='%23262b4a' stroke-width='3'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <div id="app">
+      <div id="viewport">
+        <div id="frame">
+          <canvas id="game" aria-label="Spin Slayer game arena"></canvas>
+          <div id="fps" class="fps-badge hidden" title="Frames per second">60 FPS</div>
+
+          <!-- Top HUD -->
+          <div id="hud" class="hud">
+            <div class="hud-left">
+              <div class="hero-emblem" id="heroEmblem">L<span>1</span></div>
+              <div class="vitals">
+                <div class="vital-row">
+                  <span class="vital-label">HP</span>
+                  <div class="bar hp-bar"><div class="bar-fill" id="hpFill"></div><div class="bar-ticks"></div><span class="bar-text" id="hpText">100 / 100</span></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="hud-center">
+              <div class="wave-eyebrow" id="waveLabel">WAVE 1</div>
+              <div class="wave-title" id="waveName">Fresh Meat</div>
+              <div class="foes-left" id="foesLeft">FOES LEFT · 5</div>
+            </div>
+
+            <div class="hud-right">
+              <div class="hud-stats">
+                <div class="stat-pill coin-pill" title="Gold"><span class="pill-icon">🪙</span><b id="coinCount">0</b></div>
+                <div class="stat-pill kill-pill" title="Kills"><span class="pill-icon">☠</span><b id="killCount">0</b></div>
+              </div>
+              <div class="hud-actions">
+                <button class="icon-btn js-fullscreen fs-hud" id="btnFull" type="button" title="Full screen" aria-label="Toggle full screen">
+                  <svg class="fs-enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  <svg class="fs-exit" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <button class="icon-btn" id="btnSound" title="Toggle sound" aria-label="Toggle sound">🔊</button>
+                <button class="icon-btn" id="btnPause" title="Pause (Esc)" aria-label="Pause">⏸</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Boss bar -->
+          <div id="bossBar" class="boss-bar hidden">
+            <div class="boss-bar-head">
+              <span class="boss-skull">💀</span>
+              <span id="bossName">Warchief</span>
+              <span id="bossHpText">500 / 500</span>
+            </div>
+            <div class="boss-weak" id="bossWeak"></div>
+            <div class="boss-track"><div id="bossFill"></div></div>
+          </div>
+
+          <!-- Wave intro banner -->
+          <div id="waveBanner" class="wave-banner hidden">
+            <div class="wb-small" id="wbSmall">WAVE 1</div>
+            <div class="wb-title" id="wbTitle">Fresh Meat</div>
+            <div class="wb-sub" id="wbSub">Spin up. Smash down.</div>
+          </div>
+
+          <!-- Bottom HUD -->
+          <div id="bottomHud" class="bottom-hud">
+            <div class="weapon-switch" id="weaponSwitch">
+              <button type="button" class="weapon-chip static" id="weaponCard" title="Click or tap for weapon stats. Buy new weapons in the shop.">
+                <span class="w-icon w-emoji" id="weaponIcon">🔨</span>
+                <span class="w-info"><b id="weaponName">Whirl Mace</b><i id="weaponPerk">Chain · fast spin</i></span>
+              </button>
+            </div>
+
+            <div class="momentum-panel">
+              <div class="mom-head">
+                <span class="mom-title">MOMENTUM</span>
+                <span class="mom-tier" id="momTier">WARMING UP</span>
+                <span class="mom-mult mom-speed" id="momSpeed" title="Swing speed">SPD 0.0</span>
+                <span class="mom-mult" id="momMult" title="Total hit damage: gear, active boosts, momentum and swing speed">DMG ×0.75</span>
+              </div>
+              <div class="mom-track">
+                <div class="mom-fill" id="momFill"></div>
+                <div class="mom-ticks"><i></i><i></i><i></i><i></i></div>
+              </div>
+              <div class="mom-foot"><span id="momHint">Spin builds momentum · ↻</span><span id="momPct">0%</span></div>
+            </div>
+
+            <div class="status-panel">
+              <div class="buff-row" id="buffRow"></div>
+              <div class="dash-chip" id="dashChip">
+                <span class="dash-key">SPACE</span>
+                <span class="dash-label">DASH</span>
+                <div class="dash-track"><div id="dashFill"></div></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Title overlay -->
+          <div id="titleOverlay" class="overlay title-overlay">
+            <div class="title-content">
+              <h1 class="logo" aria-label="Spin Slayer">
+                <span class="logo-top">SPIN</span>
+                <span class="logo-bottom">SLAYER</span>
+              </h1>
+              <p class="tagline">Spin. Switch. Slay.</p>
+              <p class="title-desc">An arena brawler with spinning chain weapons, a new shop after every level, and six worlds to conquer. Embers carry over between runs.</p>
+              <div class="title-meta">
+                <span class="title-embers" id="titleEmbers">🔥 0 Embers</span>
+                <span class="title-best" id="titleBest">Best score — · Furthest level — · Runs 0</span>
+                <span class="title-save hidden" id="titleSaveInfo"></span>
+              </div>
+              <div class="title-actions">
+                <button id="btnContinue" class="btn btn-primary btn-big hidden" type="button" title="Continue your saved run"><span>CONTINUE</span><kbd class="kb-only">ENTER</kbd></button>
+                <button id="btnStart" class="btn btn-primary btn-big" type="button"><span id="btnStartLabel">ENTER THE PIT</span><kbd class="kb-only">ENTER</kbd></button>
+                <button id="btnCamp" class="btn btn-ghost" type="button" title="Spend Embers on permanent upgrades"><span>🔥 CAMP</span></button>
+                <button id="btnScores" class="btn btn-ghost" type="button" title="Your best runs"><span>🏆 SCORES</span></button>
+                <button id="btnTutorial" class="btn btn-ghost" type="button" title="Learn the basics in a short guided run"><span>🎓 TUTORIAL</span></button>
+                <button id="btnQualityTitle" class="btn btn-ghost btn-quality" type="button" title="Graphics quality">🎨 QUALITY: AUTO</button>
+                <button id="btnFullTitle" class="btn btn-ghost btn-fullscreen js-fullscreen" type="button" title="Full screen">
+                  <span class="fs-ico">
+                    <svg class="fs-enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <svg class="fs-exit" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  </span>
+                  <span class="fs-label fs-enter">FULL SCREEN</span>
+                  <span class="fs-label fs-exit">EXIT FULL SCREEN</span>
+                </button>
+              </div>
+              <div class="vol-panel title-vol" aria-label="Volume">
+                <label class="vol-row" for="volMusicTitle"><span class="vol-name">MUSIC</span>
+                  <input id="volMusicTitle" class="vol-slider" type="range" min="0" max="100" step="5" value="100">
+                  <b id="volMusicTitleVal" class="vol-val">100%</b></label>
+                <label class="vol-row" for="volSfxTitle"><span class="vol-name">GAME SOUNDS</span>
+                  <input id="volSfxTitle" class="vol-slider" type="range" min="0" max="100" step="5" value="100">
+                  <b id="volSfxTitleVal" class="vol-val">100%</b></label>
+              </div>
+              <div class="controls-card keyboard-only">
+                <div class="control"><span class="ck"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>Move</span></div>
+                <div class="control"><span class="ck"><kbd>LEFT CLICK</kbd><kbd>J</kbd></span><span>Spin clockwise</span></div>
+                <div class="control"><span class="ck"><kbd>RIGHT CLICK</kbd><kbd>L</kbd></span><span>Spin counter-clockwise</span></div>
+                <div class="control"><span class="ck"><kbd>SPACE</kbd></span><span>Dash (dodges hits)</span></div>
+                <div class="control"><span class="ck"><kbd>ESC</kbd></span><span>Pause</span></div>
+              </div>
+              <div class="controls-card touch-only">
+                <div class="control"><span class="ck"><kbd>LEFT THUMB</kbd></span><span>Drag to move</span></div>
+                <div class="control"><span class="ck"><kbd>SWITCH SPIN</kbd></span><span>Switch spin direction</span></div>
+                <div class="control"><span class="ck"><kbd>DASH</kbd></span><span>Dash through hits (dodges damage)</span></div>
+              </div>
+            </div>
+            <div id="tutorialPrompt" class="overlay ng-overlay hidden">
+              <div class="modal-panel ng-panel">
+                <div class="eyebrow gold">FIRST TIME IN THE PIT?</div>
+                <h2>LEARN TO SPIN?</h2>
+                <p class="modal-tip">A short guided run teaches you to move, spin, reverse, smash and dash. You can replay it from TUTORIAL on the title screen.</p>
+                <div class="modal-actions">
+                  <button id="btnTutYes" class="btn btn-primary" type="button"><span>PLAY TUTORIAL</span><kbd class="kb-only">ENTER</kbd></button>
+                  <button id="btnTutNo" class="btn btn-ghost" type="button"><span>SKIP</span></button>
+                </div>
+              </div>
+            </div>
+            <div id="newGameConfirm" class="overlay ng-overlay hidden">
+              <div class="modal-panel ng-panel">
+                <div class="eyebrow gold">NEW GAME</div>
+                <h2>ERASE SAVE?</h2>
+                <p class="modal-tip">Starting a new game erases your saved run. Your Embers, Camp upgrades and top scores stay.</p>
+                <div class="modal-actions">
+                  <button id="btnNewConfirm" class="btn btn-primary" type="button"><span>START NEW GAME</span><kbd class="kb-only">ENTER</kbd></button>
+                  <button id="btnNewCancel" class="btn btn-ghost" type="button"><span>KEEP SAVE</span></button>
+                </div>
+              </div>
+            </div>
+            <div class="title-version" id="titleVersion"></div>
+          </div>
+
+          <!-- Camp overlay: permanent upgrades bought with Embers -->
+          <div id="campOverlay" class="overlay shop-overlay camp-overlay hidden">
+            <div class="shop-panel camp-panel">
+              <button class="icon-btn modal-full js-fullscreen" type="button" title="Full screen" aria-label="Toggle full screen"><svg class="fs-enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="fs-exit" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+              <div class="shop-head">
+                <div>
+                  <div class="eyebrow gold">PERMANENT PROGRESS</div>
+                  <h2>THE CAMP</h2>
+                </div>
+                <div class="shop-head-right">
+                  <div class="shop-purse">🔥 <b id="campEmbers">0</b> Embers</div>
+                </div>
+              </div>
+              <div id="campGrid" class="camp-tree"></div>
+              <div class="shop-foot">
+                <div class="shop-foot-note">Earn Embers by playing runs.</div>
+                <div class="shop-foot-actions">
+                  <button id="btnMoney" class="btn btn-ghost btn-debug hidden" type="button" title="Debug: free shop, unranked">Practice: free shop OFF (unranked)</button>
+                  <button id="btnCampBack" class="btn btn-primary" type="button"><span>BACK</span></button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Top scores page: personal best runs -->
+          <div id="scoresOverlay" class="overlay shop-overlay scores-overlay hidden">
+            <div class="shop-panel scores-panel">
+              <button class="icon-btn modal-full js-fullscreen" type="button" title="Full screen" aria-label="Toggle full screen"><svg class="fs-enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="fs-exit" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+              <div class="shop-head">
+                <div>
+                  <div class="eyebrow gold">PERSONAL BESTS</div>
+                  <h2>TOP SCORES</h2>
+                </div>
+                <div class="shop-head-right">
+                  <div class="shop-hp" id="scoresBest">Best score — · Furthest level — · Wins 0</div>
+                </div>
+              </div>
+              <div id="scoresList" class="scores-list"></div>
+              <div class="shop-foot">
+                <div class="shop-foot-note">Your best 10 runs are kept on this device.</div>
+                <div class="shop-foot-actions">
+                  <button id="btnScoresBack" class="btn btn-primary" type="button"><span>BACK</span></button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Shop overlay -->
+          <div id="shopOverlay" class="overlay shop-overlay hidden">
+            <div class="shop-panel">
+              <button class="icon-btn modal-full js-fullscreen" type="button" title="Full screen" aria-label="Toggle full screen"><svg class="fs-enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="fs-exit" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+              <div class="shop-head">
+                <div>
+                  <div class="eyebrow gold" id="shopEyebrow">LEVEL 1 CLEAR · SHOP</div>
+                  <h2>THE WAYFARER'S SHOP</h2>
+                  <div class="shop-world-sub hidden" id="shopWorldSub"></div>
+                </div>
+                <div class="shop-head-right">
+                  <div class="shop-purse">🪙 <b id="shopCoins">0</b></div>
+                  <div class="shop-hp" id="shopHp">HP 100 / 100</div>
+                  <div class="shop-hp" id="shopInterest">Interest +0 · cap 100</div>
+                </div>
+              </div>
+              <div class="shop-body">
+                <aside class="shop-side" aria-label="Your kit and stats">
+                  <div id="shopLoadout" class="shop-loadout"></div>
+                  <details id="shopStatsBox" class="shop-stats" open>
+                    <summary>📊 YOUR STATS</summary>
+                    <div id="shopStats" class="shop-stats-body"></div>
+                  </details>
+                </aside>
+                <div id="shopGrid" class="shop-sections" aria-label="Shop stock"></div>
+              </div>
+              <div class="shop-foot">
+                <div class="shop-foot-note" id="shopNote">Wave bonus collected. Spend wisely.</div>
+                <div class="shop-foot-actions">
+                  <button id="btnStew" class="btn btn-ghost btn-stew" type="button" title="Eat stew to heal. Each bowl costs more."><span id="stewLabel">STEW 🪙10 · +40 HP</span></button>
+                  <button id="btnReroll" class="btn btn-ghost btn-reroll" type="button" title="Pay to roll a new shop stock"><span id="rerollLabel">REROLL 🪙0</span></button>
+                  <button id="btnNextWave" class="btn btn-primary btn-next"><span id="btnNextLabel">NEXT WAVE</span><kbd>ENTER</kbd></button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Level chest: accept or deny a random reward -->
+          <div id="chestOverlay" class="overlay chest-overlay hidden">
+            <div class="modal-panel chest-panel">
+              <button class="icon-btn modal-full js-fullscreen" type="button" title="Full screen" aria-label="Toggle full screen"><svg class="fs-enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="fs-exit" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+              <div class="eyebrow gold" id="chestEyebrow">A CHEST APPEARS</div>
+              <div class="chest-badge" id="chestIcon">🎁</div>
+              <div class="chest-tag-row"><span class="chest-tag" id="chestTag">ITEM</span><span id="chestRarity" class="chest-rarity r-common">Common</span></div>
+              <h2 id="chestName">Chest Reward</h2>
+              <p class="modal-tip" id="chestDesc"></p>
+              <div id="chestCompare" class="replace-cards chest-compare hidden"></div>
+              <div class="modal-actions">
+                <button id="btnChestYes" class="btn btn-primary" type="button"><span>ACCEPT</span><kbd>ENTER</kbd></button>
+                <button id="btnChestAlt" class="btn btn-primary hidden" type="button"><span id="chestAltLabel">EQUIP OFF-HAND</span></button>
+                <button id="btnChestNo" class="btn btn-ghost" type="button"><span id="chestNoLabel">TAKE GOLD</span><kbd>N</kbd></button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Replace picker: choose which armor piece or item to drop -->
+          <div id="replaceOverlay" class="overlay replace-overlay hidden">
+            <div class="modal-panel replace-panel">
+              <button class="icon-btn modal-full js-fullscreen" type="button" title="Full screen" aria-label="Toggle full screen"><svg class="fs-enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="fs-exit" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+              <div class="eyebrow gold" id="replaceEyebrow">SLOTS FULL</div>
+              <h2 id="replaceTitle">DROP WHICH PIECE?</h2>
+              <p class="modal-tip" id="replaceSub">Pick the piece to drop.</p>
+              <div id="replaceCards" class="replace-cards"></div>
+              <div class="modal-actions">
+                <button id="btnReplaceConfirm" class="btn btn-primary hidden" type="button"><span id="replaceConfirmLabel">REPLACE</span></button>
+                <button id="btnReplaceAlt" class="btn btn-primary hidden" type="button"><span id="replaceAltLabel">EQUIP OFF-HAND</span></button>
+                <button id="btnReplaceCancel" class="btn btn-ghost" type="button"><span>CANCEL</span></button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Level-complete animation: shows the completion bonus, then the reward pick -->
+          <div id="levelClearOverlay" class="overlay levelclear-overlay hidden">
+            <div class="lc-panel">
+              <button class="icon-btn modal-full js-fullscreen" type="button" title="Full screen" aria-label="Toggle full screen"><svg class="fs-enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="fs-exit" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+              <div class="eyebrow gold">LEVEL COMPLETE</div>
+              <h2 class="lc-title" id="lcLevel">LEVEL 1</h2>
+              <p class="lc-sub">The horde is dust. Beat par time for a speed bonus:</p>
+              <div class="lc-rows">
+                <div class="lc-row"><span>Interest on gold carried</span><b id="lcInterest">+0 🪙</b></div>
+                <div class="lc-row"><span id="lcSpeedLabel">Speed bonus</span><b id="lcSpeedBonus">+0 🪙</b></div>
+              </div>
+              <button id="btnLevelContinue" class="btn btn-primary lc-continue" type="button"><span>CONTINUE</span><kbd class="kb-only">ENTER</kbd></button>
+            </div>
+          </div>
+
+          <!-- End-of-level reward: pick 1 of 3 perks -->
+          <div id="rewardOverlay" class="overlay boon-overlay hidden">
+            <div class="boon-panel">
+              <button class="icon-btn modal-full js-fullscreen" type="button" title="Full screen" aria-label="Toggle full screen"><svg class="fs-enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="fs-exit" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+              <div class="eyebrow gold" id="rewardEyebrow">LEVEL COMPLETE · REWARD</div>
+              <h2 class="boon-title" id="rewardTitle">CHOOSE A PERK</h2>
+              <div id="rewardCards" class="boon-cards"></div>
+              <button id="btnRewardSkip" class="btn btn-ghost reward-skip" type="button"><span id="rewardSkipLabel">SKIP FOR GOLD</span><kbd>S</kbd></button>
+              <div class="boon-foot" id="rewardFoot">Pick a perk or skip. <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>S</kbd></div>
+            </div>
+          </div>
+
+          <!-- Pause overlay -->
+          <div id="pauseOverlay" class="overlay pause-overlay hidden">
+            <div class="modal-panel pause-panel">
+              <div class="eyebrow cyan">TAKE A BREATH</div>
+              <h2>PAUSED</h2>
+              <div id="pauseSummary" class="pause-summary"></div>
+              <div class="vol-panel" aria-label="Volume">
+                <label class="vol-row" for="volMusic"><span class="vol-name">MUSIC</span>
+                  <input id="volMusic" class="vol-slider" type="range" min="0" max="100" step="5" value="100">
+                  <b id="volMusicVal" class="vol-val">100%</b></label>
+                <label class="vol-row" for="volSfx"><span class="vol-name">GAME SOUNDS</span>
+                  <input id="volSfx" class="vol-slider" type="range" min="0" max="100" step="5" value="100">
+                  <b id="volSfxVal" class="vol-val">100%</b></label>
+              </div>
+              <button id="btnFullPause" class="icon-btn modal-full js-fullscreen" type="button" title="Full screen" aria-label="Toggle full screen">
+                <svg class="fs-enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <svg class="fs-exit" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+              <p class="modal-tip pause-save-hint">SAVE &amp; QUIT resumes from the start of this wave.</p>
+              <div class="modal-actions">
+                <button id="btnQualityPause" class="btn btn-ghost btn-quality" type="button" title="Graphics quality">🎨 QUALITY: AUTO</button>
+                <button id="btnPauseMoney" class="btn btn-ghost btn-debug hidden" type="button" title="Debug: free shop, unranked">Practice: free shop OFF (unranked)</button>
+                <button id="btnResume" class="btn btn-primary"><span>RESUME</span><kbd>ESC</kbd></button>
+                <button id="btnQuit" class="btn btn-ghost" title="SAVE &amp; QUIT resumes from the start of this wave."><span>SAVE &amp; QUIT</span></button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Victory overlay: shown after the final boss of the story falls -->
+          <div id="victoryOverlay" class="overlay victory-overlay hidden">
+            <div class="modal-panel victory-panel">
+              <button class="icon-btn modal-full js-fullscreen" type="button" title="Full screen" aria-label="Toggle full screen"><svg class="fs-enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="fs-exit" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+              <div class="eyebrow gold" id="victoryEyebrow">THE PIT IS SILENT</div>
+              <h2>CHAMPION!</h2>
+              <p class="modal-tip" id="victorySub">You beat the final world.</p>
+              <div class="stat-grid" id="victoryStats"></div>
+              <div class="victory-unlocks" id="victoryUnlocks">
+                <div class="vu-title">PERMANENT UNLOCKS</div>
+                <div class="vu-row"><b>♾ Endless</b><span>Keep your whole run and all your gold. Difficulty keeps climbing past the final boss.</span></div>
+                <div class="vu-row"><b>Champion's Mark</b><span>Every future run starts with +15% max HP and +10% weapon damage.</span></div>
+              </div>
+              <div class="modal-actions">
+                <button id="btnVictoryEndless" class="btn btn-primary" type="button"><span>CONTINUE · ENDLESS</span><kbd class="kb-only">ENTER</kbd></button>
+                <button id="btnVictoryTitle" class="btn btn-ghost" type="button"><span>TITLE</span></button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Item detail: tap a weapon, gear, perk or spell chip to open it -->
+          <div id="detailOverlay" class="overlay detail-overlay hidden" role="dialog" aria-modal="true" aria-label="Item details">
+            <div class="detail-panel">
+              <button id="btnDetailClose" class="icon-btn detail-close" type="button" title="Close" aria-label="Close details">✕</button>
+              <div id="detailBody"></div>
+            </div>
+          </div>
+
+          <!-- Game over overlay -->
+          <div id="gameoverOverlay" class="overlay gameover-overlay hidden">
+            <div class="modal-panel danger">
+              <button class="icon-btn modal-full js-fullscreen" type="button" title="Full screen" aria-label="Toggle full screen"><svg class="fs-enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="fs-exit" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+              <div class="eyebrow red">THE HORDE WINS THIS ROUND</div>
+              <h2>YOU FELL</h2>
+              <p class="modal-tip" id="gameoverTip">Even heroes need a second wind.</p>
+              <div class="stat-grid" id="gameoverStats"></div>
+              <div class="hs-newbest hidden" id="gameoverBest">★ NEW BEST SCORE!</div>
+              <div class="hs-board hidden" id="gameoverScores"></div>
+              <div class="modal-actions">
+                <button id="btnRetry" class="btn btn-primary"><span>TRY AGAIN</span><kbd>ENTER</kbd></button>
+                <button id="btnGameoverTitle" class="btn btn-ghost"><span>TITLE</span></button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tutorial guide box: shown during the tutorial -->
+          <div id="guideBox" class="guide-box hidden">
+            <div class="gb-head"><span class="gb-step" id="guideStep">STEP 1 OF 6</span><button id="btnGuideSkip" class="gb-skip" type="button">SKIP TUTORIAL</button></div>
+            <div class="gb-text" id="guideText"></div>
+          </div>
+          <!-- Big BACK TO TITLE button, separate from the guide box (tutorial complete step) -->
+          <button id="btnGuideDone" class="btn btn-primary btn-big guide-done hidden" type="button"><span>BACK TO TITLE</span><kbd class="kb-only">ENTER</kbd></button>
+        </div>
+      </div>
+
+      <!-- Touch controls (sized in screen pixels, not scaled with the arena) -->
+      <div id="touchControls" role="group" aria-label="Touch controls">
+        <div id="joyZone" class="joy-zone">
+          <div id="joyBase" class="joy-base">
+            <svg class="joy-arrows" viewBox="0 0 100 100" aria-hidden="true">
+              <path d="M50 7l8 11H42zM50 93l-8-11h16zM7 50l11-8v16zM93 50l-11 8V42z" fill="rgba(255,255,255,0.24)"/>
+            </svg>
+            <div id="joyKnob" class="joy-knob"></div>
+          </div>
+        </div>
+        <div class="touch-buttons">
+          <div class="tb-row tb-small">
+            <button id="tbDash" class="touch-btn touch-mini dash" type="button" aria-label="Dash">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5l7 7-7 7M13 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>DASH</span>
+            </button>
+          </div>
+          <div class="tb-row tb-spin">
+            <button id="tbSpin" class="touch-btn spin-btn dir-btn cw" type="button" aria-label="Switch spin direction">
+              <span class="dir-glyph" id="tbSpinGlyph">↻</span>
+              <span class="dir-cap">SWITCH SPIN</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Spin feedback: wipe notices, fading warning, shield hints -->
+      <div id="spinAlert" class="spin-alert hidden" role="status" aria-live="polite"></div>
+
+    </div>
+    <script type="module" src="/src/main.js"></script>
+    <script type="module" src="/src/touchLabels.js"></script>
+  </body>
+</html>
