@@ -131,6 +131,7 @@
                   <span class="fs-label fs-enter">FULL SCREEN</span>
                   <span class="fs-label fs-exit">EXIT FULL SCREEN</span>
                 </button>
+                <button id="btnResetTitle" class="btn btn-ghost btn-reset" type="button" title="Erase all progress on this device"><span>🗑 RESET PROGRESS</span></button>
               </div>
               <div class="vol-panel title-vol" aria-label="Volume">
                 <label class="vol-row" for="volMusicTitle"><span class="vol-name">MUSIC</span>
@@ -172,6 +173,17 @@
                 <div class="modal-actions">
                   <button id="btnNewConfirm" class="btn btn-primary" type="button"><span>START NEW GAME</span><kbd class="kb-only">ENTER</kbd></button>
                   <button id="btnNewCancel" class="btn btn-ghost" type="button"><span>KEEP SAVE</span></button>
+                </div>
+              </div>
+            </div>
+            <div id="resetConfirm" class="overlay ng-overlay hidden">
+              <div class="modal-panel ng-panel">
+                <div class="eyebrow red">RESET PROGRESS</div>
+                <h2>ERASE EVERYTHING?</h2>
+                <p class="modal-tip">This erases your saved run, Embers, Camp upgrades, top scores, unlocks and tutorial flag on this device. This cannot be undone.</p>
+                <div class="modal-actions">
+                  <button id="btnResetConfirm" class="btn btn-primary" type="button"><span>ERASE EVERYTHING</span><kbd class="kb-only">ENTER</kbd></button>
+                  <button id="btnResetCancel" class="btn btn-ghost" type="button"><span>CANCEL</span></button>
                 </div>
               </div>
             </div>

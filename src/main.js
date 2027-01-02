@@ -218,6 +218,11 @@ window.addEventListener('keydown', (e) => {
       else if (c === 'Enter' || c === 'Space') startTutorial();
       return;
     }
+    if (resetConfirm) {
+      if (c === 'Escape') closeResetConfirm();
+      else if (c === 'Enter') confirmResetProgress();
+      return;
+    }
     if (newGameConfirm) {
       if (c === 'Escape') closeNewGameConfirm();
       else if (c === 'Enter') confirmNewGame();
@@ -556,7 +561,6 @@ const ui = {
   lastBuffs: '',
   bannerTimeout: null,
   tipIndex: 0,
-  alertHold: null,
   noticeStrip: null,
   lastNoticeObj: null,
   lastTitleSave: null,
@@ -590,7 +594,7 @@ const el = {
   rewardSkipLabel: $('rewardSkipLabel'), chestNoLabel: $('chestNoLabel'),
   btnStew: $('btnStew'), stewLabel: $('stewLabel'),
   gameoverTip: $('gameoverTip'), gameoverStats: $('gameoverStats'),
-  titleOverlay: $('titleOverlay'),
+  titleOverlay: $('titleOverlay'), resetConfirm: $('resetConfirm'),
   campOverlay: $('campOverlay'), campGrid: $('campGrid'), campEmbers: $('campEmbers'),
   scoresOverlay: $('scoresOverlay'), scoresList: $('scoresList'), scoresBest: $('scoresBest'),
   titleEmbers: $('titleEmbers'), titleBest: $('titleBest'), titleSaveInfo: $('titleSaveInfo'), btnContinue: $('btnContinue'), btnStart: $('btnStart'), btnStartLabel: $('btnStartLabel'), newGameConfirm: $('newGameConfirm'),
@@ -617,11 +621,11 @@ const OVERLAY_IDS = {
 // Tutorial guide text, one entry per step (index 6 = finished card).
 const TUTORIAL_STEPS = [
   { text: 'Move with WASD or the arrow keys. Move a little to continue.', touch: 'Drag the left thumb pad to move. Move a little to continue.' },
-  { text: 'Your weapon spins by itself. Momentum builds as it spins, and higher momentum means stronger hits.', touch: 'Your weapon spins by itself. Momentum builds as it spins, and higher momentum means stronger hits.' },
-  { text: 'Press the L key or RIGHT-CLICK to spin the other way. Switch after spinning one way for 0.3s to make a REVERSAL: +25% weapon damage for 0.5s, and you keep 80% of your momentum. Try it now.', touch: 'Tap SWITCH SPIN to spin the other way. Switch after spinning one way for 0.3s to make a REVERSAL: +25% weapon damage for 0.5s, and you keep 80% of your momentum. Try it now.' },
-  { text: 'The spinning weapon head is your weapon. Smash the Orc Grunt!', touch: 'Spin into the Orc Grunt to smash it!' },
+  { text: 'Your weapon spins by itself. Momentum builds as it spins, and higher momentum means stronger hits. Pickups: Frenzy fills momentum, Aegis blocks one hit, Quake blasts nearby foes.', touch: 'Your weapon spins by itself. Momentum builds as it spins, and higher momentum means stronger hits. Pickups: Frenzy fills momentum, Aegis blocks one hit, Quake blasts nearby foes.' },
+  { text: 'Press the L key or RIGHT-CLICK to spin the other way. Switch after spinning one way for 0.3s to make a REVERSAL: +25% weapon damage for 0.5s, and you keep 80% of your momentum. Switching right after a clang or a broken ward gives most of your momentum back. Try it now.', touch: 'Tap SWITCH SPIN to spin the other way. Switch after spinning one way for 0.3s to make a REVERSAL: +25% weapon damage for 0.5s, and you keep 80% of your momentum. Switching right after a clang or a broken ward gives most of your momentum back. Try it now.' },
+  { text: 'The spinning weapon head is your weapon. Smash the Orc Grunt! Foes show a tell first: an Orc Pikeman pulls back a long spear and stabs from far away. Heavy shots cannot be parried: dash through them.', touch: 'Spin into the Orc Grunt to smash it! Foes show a tell first: an Orc Pikeman pulls back a long spear and stabs from far away. Heavy shots cannot be parried: dash through them.' },
   { text: 'Press SPACE to dash. You cannot be hit while dashing. Dash once now.', touch: 'Tap DASH to dash. You cannot be hit while dashing. Dash once now.' },
-  { text: 'Last test: smash both grunts.', touch: 'Last test: smash both grunts.' },
+  { text: 'Last test: smash both grunts. Shieldbearers block one side: spin from the open side. Rune Golems crack when hit hard, and a shell hit cuts your momentum.', touch: 'Last test: smash both grunts. Shieldbearers block one side: spin from the open side. Rune Golems crack when hit hard, and a shell hit cuts your momentum.' },
   { text: 'Tutorial complete! Nicely spun. Press BACK TO TITLE, then enter the pit.', touch: 'Tutorial complete! Nicely spun. Press BACK TO TITLE, then enter the pit.' },
 ];
 const ALL_OVERLAYS = [...Object.values(OVERLAY_IDS), 'campOverlay', 'scoresOverlay', 'replaceOverlay'];
@@ -634,6 +638,7 @@ let replaceChoice = null;
 let campOpen = false;
 let scoresOpen = false;
 let newGameConfirm = false;
+let resetConfirm = false;
 let tutPromptDismissed = false;
 
 function setText(node, value) {
@@ -660,8 +665,9 @@ function setFlag(node, cls, on) {
   node.classList.toggle(cls, on);
 }
 
-function setSpinAlert(text, tone = '', small = false) {
-  const key = text ? `${tone}|${small ? 1 : 0}|${text}` : '';
+// Notices always use the compact strip style: there are no full-size text popups.
+function setSpinAlert(text, tone = '') {
+  const key = text ? `${tone}|${text}` : '';
   if (ui.lastAlertKey === key) return;
   ui.lastAlertKey = key;
   const node = el.spinAlert;
@@ -671,7 +677,7 @@ function setSpinAlert(text, tone = '', small = false) {
     node.className = 'spin-alert hidden';
   } else {
     node.textContent = text;
-    node.className = `spin-alert ${tone || 'info'}${small ? ' small' : ''}`;
+    node.className = `spin-alert ${tone || 'info'} small`;
   }
 }
 
@@ -838,6 +844,7 @@ function toggleInfiniteMoney() {
 function openCamp() {
   scoresOpen = false;
   newGameConfirm = false;
+  resetConfirm = false;
   campOpen = true;
   renderCamp();
 }
@@ -850,6 +857,7 @@ function closeCamp() {
 function openScores() {
   campOpen = false;
   newGameConfirm = false;
+  resetConfirm = false;
   scoresOpen = true;
   renderScores();
 }
@@ -875,9 +883,9 @@ function startTutorial() {
   campOpen = false;
   scoresOpen = false;
   newGameConfirm = false;
+  resetConfirm = false;
   clearTransientInput();
   ui.lastWave = -1;
-  ui.alertHold = null;
   ui.guideKey = '';
   ui.lastState = null;
   game.startTutorial();
@@ -897,6 +905,7 @@ function endTutorial() {
 
 function openNewGameConfirm() {
   if (!game.hasSave()) { beginRun(); return; }
+  resetConfirm = false;
   newGameConfirm = true;
 }
 
@@ -909,14 +918,40 @@ function confirmNewGame() {
   beginRun();
 }
 
+function openResetConfirm() {
+  newGameConfirm = false;
+  resetConfirm = true;
+}
+
+function closeResetConfirm() {
+  resetConfirm = false;
+}
+
+/** Erase all progress on this device and return to a fresh title screen. */
+function confirmResetProgress() {
+  resetConfirm = false;
+  newGameConfirm = false;
+  campOpen = false;
+  scoresOpen = false;
+  closeDetail(true);
+  clearTransientInput();
+  ui.lastWave = -1;
+  ui.lastTitleSave = null;
+  ui.noticeStrip = null;
+  ui.lastNoticeObj = null;
+  tutPromptDismissed = false;
+  game.resetProgress();
+  renderTitleMeta();
+}
+
 /** Continue the saved run. Falls back to a new run if the save cannot load. */
 function continueRun() {
   campOpen = false;
   scoresOpen = false;
   newGameConfirm = false;
+  resetConfirm = false;
   clearTransientInput();
   ui.lastWave = -1;
-  ui.alertHold = null;
   ui.tipIndex = Math.floor(Math.random() * TIPS.length);
   if (!game.continueRun()) { beginRun(); return; }
   ui.lastState = null; // draw the overlay that belongs to the restored state
@@ -942,11 +977,11 @@ function beginRun() {
   campOpen = false;
   scoresOpen = false;
   newGameConfirm = false;
+  resetConfirm = false;
   tutPromptDismissed = true;
   closeDetail(true);
   clearTransientInput();
   ui.lastWave = -1;
-  ui.alertHold = null;
   ui.tipIndex = Math.floor(Math.random() * TIPS.length);
   game.startRun({});
 }
@@ -967,6 +1002,7 @@ function goTitle() {
   campOpen = false;
   scoresOpen = false;
   newGameConfirm = false;
+  resetConfirm = false;
   closeDetail(true);
   clearTransientInput();
   if (ui.bannerTimeout) {
@@ -1696,9 +1732,9 @@ function updateHud() {
     const showPrompt = showTutorialPrompt();
     if (el.tutorialPrompt) el.tutorialPrompt.classList.toggle('hidden', !showPrompt);
     if (el.newGameConfirm) el.newGameConfirm.classList.toggle('hidden', !newGameConfirm || showPrompt);
+    if (el.resetConfirm) el.resetConfirm.classList.toggle('hidden', !resetConfirm || showPrompt);
     if (replaceChoice) closeReplacePicker();
     hideBanner();
-    ui.alertHold = null;
     renderTitleMeta();
     ui.lastState = 'title';
     ui.lastWave = -1;
@@ -1809,47 +1845,29 @@ function updateHud() {
   const hint = w.stun > 0 ? 'Recovering…' : `Spin builds momentum · ${dirArrow}`;
   setText(el.momHint, hint);
 
-  // Top notice strip: one sentence per event, every time. The same sentence
-  // shows big only the first time its event id is seen in this run.
+  // Compact notice strip: one short line per event. There are no full-size text popups.
   let alertText = '';
   let alertTone = '';
-  let alertSmall = false;
   const inArena = st === 'playing' || st === 'clearing';
   if (!inArena) {
-    ui.alertHold = null;
     ui.noticeStrip = null;
     ui.lastNoticeObj = null;
   } else {
     const nowMs = performance.now();
-    const seen = g.run.seenAlerts || (g.run.seenAlerts = {});
     const n = g.notice;
     if (n && n.t > 0 && n !== ui.lastNoticeObj) {
       ui.lastNoticeObj = n;
-      const key = n.id || `notice:${n.text}`;
       const ms = Math.max(600, (n.maxT || n.t || 1.6) * 1000);
-      if (!seen[key]) {
-        seen[key] = true;
-        ui.alertHold = { text: n.text, tone: n.tone || 'info', until: nowMs + ms };
-        ui.noticeStrip = null;
-      } else if (!n.onceOnly) {
-        ui.noticeStrip = { text: n.text, tone: n.tone || 'info', until: nowMs + Math.min(ms, 1800) };
-      }
+      ui.noticeStrip = { text: n.text, tone: n.tone || 'info', until: nowMs + Math.min(ms, 1800) };
     }
-    if (ui.alertHold && nowMs < ui.alertHold.until) {
-      alertText = ui.alertHold.text;
-      alertTone = ui.alertHold.tone;
+    if (ui.noticeStrip && nowMs < ui.noticeStrip.until) {
+      alertText = ui.noticeStrip.text;
+      alertTone = ui.noticeStrip.tone;
     } else {
-      ui.alertHold = null;
-      if (ui.noticeStrip && nowMs < ui.noticeStrip.until) {
-        alertText = ui.noticeStrip.text;
-        alertTone = ui.noticeStrip.tone;
-        alertSmall = true;
-      } else {
-        ui.noticeStrip = null;
-      }
+      ui.noticeStrip = null;
     }
   }
-  setSpinAlert(alertText, alertTone, alertSmall);
+  setSpinAlert(alertText, alertTone);
 
   // Buffs
   let buffs = '';
@@ -2037,8 +2055,9 @@ function buildDetailHtml(kind, id) {
     const per = PERK_BY_ID[id];
     if (!per) return null;
     const n = (r.perks || {})[id] || 1;
+    const baseEff = per.minRarity ? (RARITY_BY_ID[per.minRarity] || {}).eff : 1;
     return head(per.icon, 'PERK', per.name, `Owned ×${n}`)
-      + `<p class="dt-desc">Per copy (base): ${scaledDesc(per.desc, 1)}</p>`;
+      + `<p class="dt-desc">Per copy: ${scaledDesc(per.desc, baseEff || 1)}</p>`;
   }
   if (kind === 'spell') {
     const sp = SPELLS.find((x) => x.id === id);
@@ -2107,6 +2126,9 @@ wireButton('btnContinue', continueRun);
 wireButton('btnStart', () => { if (game.hasSave()) openNewGameConfirm(); else beginRun(); });
 wireButton('btnNewConfirm', confirmNewGame);
 wireButton('btnNewCancel', closeNewGameConfirm);
+wireButton('btnResetTitle', openResetConfirm);
+wireButton('btnResetConfirm', confirmResetProgress);
+wireButton('btnResetCancel', closeResetConfirm);
 wireButton('btnScores', () => { audio.unlock(); openScores(); });
 wireButton('btnScoresBack', () => { audio.unlock(); closeScores(); });
 wireButton('btnTutorial', () => startTutorial());

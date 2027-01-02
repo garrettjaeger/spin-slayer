@@ -958,9 +958,85 @@ export function drawWarden(ctx, e, t) {
   }
 }
 
+/** Orc Pikeman: a long spear makes its reach clear at a glance. The spear pulls
+ *  back during the windup and thrusts forward on the strike. */
+export function drawPikeman(ctx, e, t) {
+  ctx.lineJoin = 'round';
+  const wind = e.state === 'windup' ? clamp(e.t / e.windupTime, 0, 1) : 0;
+  const thrust = e.state === 'recover' ? 1 : 0;
+  const tipX = 62 + thrust * 14 - wind * 18;
+  const tipY = -3 - wind * 6;
+
+  // Feet
+  for (const x of [-9, 9]) {
+    ellipse(ctx, x, 18, 6.5, 4.2); ctx.fillStyle = '#3c6a26'; ctx.fill(); ctx.strokeStyle = '#173010'; ctx.lineWidth = 2; ctx.stroke();
+  }
+
+  // Long spear: shaft runs behind the body, the steel head is far past the hand.
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#4a2c14'; ctx.lineWidth = 5.2;
+  ctx.beginPath(); ctx.moveTo(-30, tipY + 3); ctx.lineTo(tipX - 12, tipY); ctx.stroke();
+  ctx.strokeStyle = '#b98345'; ctx.lineWidth = 3.2;
+  ctx.beginPath(); ctx.moveTo(-29, tipY + 3); ctx.lineTo(tipX - 12, tipY); ctx.stroke();
+  // Red tassel under the spear head
+  poly(ctx, [[tipX - 22, tipY + 1], [tipX - 12, tipY + 1], [tipX - 17, tipY + 10]]); ctx.fillStyle = '#e2443a'; ctx.fill(); ctx.strokeStyle = '#6a1812'; ctx.lineWidth = 1.4; ctx.stroke();
+  // Steel spear head
+  poly(ctx, [[tipX - 14, tipY - 4.5], [tipX, tipY], [tipX - 14, tipY + 4.5], [tipX - 9, tipY]]);
+  ctx.fillStyle = '#dfe8ff'; ctx.fill(); ctx.strokeStyle = '#1c2238'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(tipX - 12, tipY - 1.4); ctx.lineTo(tipX - 3, tipY - 0.4); ctx.stroke();
+  ctx.restore();
+
+  // Body: brown leather armor over darker green skin.
+  let g = ctx.createLinearGradient(0, -18, 0, 20);
+  g.addColorStop(0, '#7cc257'); g.addColorStop(1, '#3a7d2c');
+  ellipse(ctx, 0, 0, 18, 19); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#143414'; ctx.lineWidth = 2.6; ctx.stroke();
+  g = ctx.createLinearGradient(0, 2, 0, 19);
+  g.addColorStop(0, '#c16a3a'); g.addColorStop(1, '#7a3a1d');
+  ctx.beginPath(); ctx.roundRect(-13, 3, 26, 15, 5); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#3a1a0c'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.2)'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(-8, 6); ctx.lineTo(-2, 9); ctx.stroke();
+  ellipse(ctx, 0, 10, 2, 2); ctx.fillStyle = '#ffd166'; ctx.fill(); ctx.strokeStyle = '#5c3a05'; ctx.lineWidth = 1; ctx.stroke();
+
+  // Front hand gripping the spear, and the back hand on the shaft.
+  ellipse(ctx, -15, -1 + tipY * 0.2, 4.4, 4.4); ctx.fillStyle = '#5fa844'; ctx.fill(); ctx.strokeStyle = '#143414'; ctx.lineWidth = 1.8; ctx.stroke();
+  ellipse(ctx, 13, tipY - 1, 4.8, 4.6); ctx.fillStyle = '#6fb650'; ctx.fill(); ctx.strokeStyle = '#143414'; ctx.lineWidth = 1.8; ctx.stroke();
+
+  // Iron helmet with a red crest, so the silhouette reads apart from a Grunt.
+  ctx.beginPath();
+  ctx.moveTo(-16, -8); ctx.quadraticCurveTo(-15, -25, 0, -26); ctx.quadraticCurveTo(15, -25, 16, -8);
+  ctx.lineTo(12, -4); ctx.quadraticCurveTo(0, -9, -12, -4); ctx.closePath();
+  g = ctx.createLinearGradient(0, -26, 0, -4); g.addColorStop(0, '#6a7590'); g.addColorStop(1, '#2b3247');
+  ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#101522'; ctx.lineWidth = 2.6; ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(-1.5, -37, 3, 13, 1.5); ctx.fillStyle = '#d23b32'; ctx.fill();
+  poly(ctx, [[-1.5, -32], [-11, -36], [-1.5, -26]]); ctx.fillStyle = '#e2443a'; ctx.fill(); ctx.strokeStyle = '#6a1812'; ctx.lineWidth = 1.4; ctx.stroke();
+  poly(ctx, [[1.5, -32], [11, -36], [1.5, -26]]); ctx.fill(); ctx.stroke();
+
+  // Face
+  ellipse(ctx, -6, -6, 3.4, 3.8); ctx.fillStyle = '#fff6e0'; ctx.fill();
+  ellipse(ctx, 6, -6, 3.4, 3.8); ctx.fill();
+  ellipse(ctx, -5, -6, 1.8, 2.2); ctx.fillStyle = '#ff3b3b'; ctx.fill();
+  ellipse(ctx, 7, -6, 1.8, 2.2); ctx.fill();
+  ctx.strokeStyle = '#12261a'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-11, -11); ctx.lineTo(-2, -9); ctx.moveTo(11, -11); ctx.lineTo(2, -9); ctx.stroke();
+  ctx.strokeStyle = '#143414'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(-5, 15); ctx.quadraticCurveTo(0, 17, 5, 15); ctx.stroke();
+  // Tusks
+  poly(ctx, [[-7, 14], [-4, 10], [-3, 16]]); ctx.fillStyle = '#fff3d6'; ctx.fill(); ctx.strokeStyle = '#6b5b3a'; ctx.lineWidth = 1.2; ctx.stroke();
+  poly(ctx, [[7, 14], [4, 10], [3, 16]]); ctx.fill(); ctx.stroke();
+
+  // Windup glint on the spear head warns of the long stab.
+  if (e.state === 'windup' && wind > 0.2) {
+    ctx.save(); glow(ctx, '#ffd166', 5 + wind * 12);
+    ellipse(ctx, tipX - 2, tipY, 3.2 + wind * 1.6, 3.2 + wind * 1.6);
+    ctx.fillStyle = rgba('#fff1b8', 0.55 + wind * 0.4); ctx.fill(); ctx.restore();
+  }
+}
+
 export const SPRITES = {
   grunt: drawGrunt, goblin: drawGoblin, archer: drawArcher, shaman: drawShaman, warg: drawWarg,
   brute: drawBrute, bulwark: drawBulwark, golem: drawGolem, warden: drawWarden, warlock: drawWarlock, warchief: drawWarchief,
   ogre: drawOgre, lich: drawLich, slime: drawSlime, skeleton: drawSkeleton,
-  bat: drawBat, boar: drawBoar, jelly: drawJelly, necro: drawNecro,
+  bat: drawBat, boar: drawBoar, jelly: drawJelly, necro: drawNecro, pikeman: drawPikeman,
 };

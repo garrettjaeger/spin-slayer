@@ -88,6 +88,17 @@ export class Game {
     try { localStorage.setItem(META_KEY, JSON.stringify(this.meta)); } catch { /* ignore */ }
   }
 
+  /** Erase all progress on this device: saved run, Embers, Camp upgrades, scores and unlocks. */
+  resetProgress() {
+    try {
+      localStorage.removeItem(SAVE_KEY);
+      localStorage.removeItem(META_KEY);
+    } catch { /* storage can be unavailable */ }
+    this.saveData = null;
+    this.meta = { embers: 0, upgrades: {}, bestWave: 0, runs: 0, bestScore: 0, scores: [], bestEndless: 0, scoresEndless: [], tutorialDone: false, wins: 0, endlessUnlocked: false, champion: false, victory: false };
+    this.enterTitle();
+  }
+
   /* ------------------------------------------------------------------ */
   /* Debug settings (this page only)                                     */
   /* ------------------------------------------------------------------ */
@@ -1565,7 +1576,7 @@ export class Game {
     this.saveRun();
   }
 
-  /** World reward roll: rarer tiers are about 10× as likely (see rollHighRarity). */
+  /** World reward roll: rarer tiers are about 10× as likely, and Legendary rises with the world (see rollHighRarity). */
   rollRewardChoices() {
     const wlvl = this.run.weaponLevel || 1;
     const luck = this.luckValue() + 0.15;
@@ -1574,7 +1585,7 @@ export class Game {
     const pool = PERKS.filter((p) => !p.mythic && reqOk(p.req, this.run.weapon, wlvl) && this.perkCanStack(p.id));
     const picks = shuffleWith(rng, pool).slice(0, Math.min(3, pool.length));
     const out = picks.map((p) => {
-      const rarity = floorRarity(rollHighRarity(rng, luck), p.minRarity);
+      const rarity = floorRarity(rollHighRarity(rng, luck, worldForLevel(this.level || 1).id), p.minRarity);
       const eff = RARITY_BY_ID[rarity].eff;
       return { kind: 'perk', id: p.id, name: p.name, icon: p.icon, desc: scaledDesc(p.desc, eff), color: p.color, rarity, eff, cost: p.cost };
     });

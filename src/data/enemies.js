@@ -30,7 +30,7 @@ export const ENEMIES = {
     spinSap: 0.02, interruptible: true, blurb: 'Fast and fragile. Lunges from farther away than a Runner.',
   },
   pikeman: {
-    name: 'Orc Pikeman', sprite: 'grunt', ai: 'melee', hp: 44, speed: 96, radius: 18, damage: 13, xp: 14, coins: 4, color: '#8fd65a',
+    name: 'Orc Pikeman', sprite: 'pikeman', ai: 'melee', hp: 44, speed: 96, radius: 18, damage: 13, xp: 14, coins: 4, color: '#8fd65a',
     windup: 0.5, recover: 0.34, cooldown: 1.25, range: 168, arc: 0.95, knockResist: 0.95,
     spinSap: 0.035, interruptible: true, blurb: 'Very long spear. Strikes from outside most weapon reaches.',
     alert: 'Orc Pikeman: Very long spear. Strikes from outside most weapon reaches.',

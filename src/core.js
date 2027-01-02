@@ -70,13 +70,17 @@ export function rollRarity(rng, luck = 0) {
 
 /**
  * World-completion reward roll: every rarer tier is about 10× as likely as in a
- * normal roll, so world rewards are almost always Rare or better.
- * At 0 luck: Common ~8%, Rare ~73%, Epic ~16%, Legendary ~3%. At late-game
- * luck (~9): about 1% common, 53% rare, 30% epic, 16% legendary.
+ * normal roll, so world rewards are almost always Rare or better. Legendary
+ * gets more likely in each later world: the weight climbs from 1× in world 1
+ * to 4.25× in world 6. Around 1 in 20 world-1 rewards is Legendary or better
+ * (including the Mythic gate); about 15% are Legendary by world 6 at 0 luck.
+ * Luck adds to all rarer tiers.
  */
-export function rollHighRarity(rng, luck = 0) {
+export function rollHighRarity(rng, luck = 0, world = 1) {
   const L = Math.max(0, luck);
-  const w = [Math.max(4, (82 - 10 * L) * 0.2), (14 + 2.5 * L) * 10, (3 + 2.0 * L) * 10, (0.6 + 1.2 * L) * 10];
+  const wi = Math.max(1, Math.floor(world || 1));
+  const legendWorld = 1 + 0.65 * (wi - 1);
+  const w = [Math.max(4, (82 - 10 * L) * 0.2), (14 + 2.5 * L) * 10, (3 + 2.0 * L) * 10, (0.6 + 1.2 * L) * 10 * legendWorld];
   const total = w[0] + w[1] + w[2] + w[3];
   let r = rng() * total;
   for (let i = 0; i < ROLL_TIERS.length; i++) { r -= w[i]; if (r <= 0) return ROLL_TIERS[i].id; }
@@ -105,10 +109,12 @@ export function scaledDesc(tpl, eff = 1) {
   // Max HP and instant HP heals are always whole numbers, so round those tokens
   // to match the real effect ("+{45} max HP", "Heal {25} HP now").
   // A token may carry a cap after '?': {25?70} shows min(25 * eff, 70).
-  return String(tpl || '').replace(/\{(-?[\d.]+)(?:\?(-?[\d.]+))?\}(\s*(?:max HP\b|HP now\b))?/g, (_, n, cap, whole) => {
+  // A token may carry '!' to round to a whole number: {1!} shows Math.round(1 * eff).
+  return String(tpl || '').replace(/\{(-?[\d.]+)(!)?(?:\?(-?[\d.]+))?\}(\s*(?:max HP\b|HP now\b))?/g, (_, n, wholeNum, cap, whole) => {
     let v = Number(n) * eff;
+    if (wholeNum) v = Math.round(v);
     if (cap !== undefined) v = Math.min(v, Number(cap));
-    return (whole ? String(Math.round(v)) : fmtNum(v)) + (whole || '');
+    return (whole || wholeNum ? String(Math.round(v)) : fmtNum(v)) + (whole || '');
   });
 }
 

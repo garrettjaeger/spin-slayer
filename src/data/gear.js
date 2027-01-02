@@ -20,7 +20,7 @@ export const ARMOR = [
   { id: 'cloak', name: 'Ghostweave Hood', icon: '🧥', slot: 'head', cost: 46, desc: '+{15}% move speed. 20% chance to dodge a hit.', mods: { moveMult: 0.15, dodge: 0.2 } },
   { id: 'robe', name: 'Rune Circlet', icon: '👑', slot: 'head', cost: 44, desc: '+{30} max HP. Spell damage +{45}%.', mods: { maxHp: 30, spellMult: 0.45 } },
   { id: 'storm_vest', name: 'Storm Crown', icon: '⚡', slot: 'head', cost: 50, desc: '+{25} max HP, +{3} armor. Weapon hits send a lightning arc to 1 foe for {12} damage.', mods: { maxHp: 25, armor: 3, shock: 1, shockDmg: 12 } },
-  { id: 'frost_plate', name: 'Frost Helm', icon: '❄️', slot: 'head', cost: 50, desc: '+{30} max HP, +{4} armor. Weapon hits slow foes by {25?70}% for 2.2s (max 70%).', mods: { maxHp: 30, armor: 4, chill: 0.25 } },
+  { id: 'frost_plate', name: 'Frost Helm', icon: '❄️', slot: 'head', cost: 50, desc: '+{30} max HP, +{4} armor. Weapon hits slow foes by {25?70}% for 2.2s.', mods: { maxHp: 30, armor: 4, chill: 0.25 } },
   { id: 'iron_helm', name: 'Iron Helm', icon: '⛑️', slot: 'head', cost: 40, desc: '+{45} max HP, +{3} armor.', mods: { maxHp: 45, armor: 3 } },
   // Strong crit piece: epic or legendary only, and the base roll is lower so
   // crit chance does not run away at high rarity and gear level.
@@ -59,7 +59,7 @@ export const ITEMS = [
   { id: 'windchaser', name: 'Windchaser', icon: '🌬️', cost: 34, desc: 'After a dash: +{20}% max swing speed for 2.5s.', mods: { dashBoost: 0.2 } },
   { id: 'blood_drum', name: 'Blood Drum', icon: '🥁', cost: 36, desc: 'Kills give +{6}% weapon damage and +{6}% move speed for 2.5s, up to 5 stacks.', mods: { hunt: 1 }, minRarity: 'rare' },
   { id: 'cursed_grip', name: 'Cursed Grip', icon: '🩸', cost: 38, desc: 'Chain hits cut your momentum by 20%. Crit multiplier +{0.45}×. Weapon head size +{15}%.', mods: { hiltFragile: 1, critMult: 0.45, headSizeMult: 0.15 }, minRarity: 'epic' },
-  { id: 'swivel_hook', name: 'Swivel Hook', icon: '🪝', cost: 34, desc: 'Reversals keep +{10?18}% more momentum (max 98% kept). Turning the other way gives +{25}% momentum build for 1.5s.', mods: { reversalKeep: 0.1, reverseRush: 0.25 } },
+  { id: 'swivel_hook', name: 'Swivel Hook', icon: '🪝', cost: 34, desc: 'Reversals keep +{10?18}% more momentum. Turning the other way gives +{25}% momentum build for 1.5s.', mods: { reversalKeep: 0.1, reverseRush: 0.25 } },
   // MYTHIC ITEMS: part of the 10-item Mythic pool (never in normal rolls).
   { id: 'myth_emberheart', name: 'Ember Heart', icon: '💖', cost: 280, mythic: true, desc: '+{35}% weapon damage. Regenerate {3} HP/s.', mods: { damageMult: 0.35, regen: 3 } },
   { id: 'myth_prism', name: 'Void Prism', icon: '🔮', cost: 290, mythic: true, desc: 'Spell damage +{60}%. Spell cooldowns −25%. Crit chance +{20}%.', mods: { spellMult: 0.6, spellCdMult: -0.25, critChance: 0.2 } },
@@ -69,10 +69,10 @@ export const ITEMS = [
   { id: 'comet_orbs', name: 'Comet Orbs', icon: '☄️', cost: 36, desc: 'Orbs orbit far from you. Each hit deals {24}% of your weapon base damage.', mods: { miniOuter: 1, miniOuterDmg: 24 } },
   // Trigger items: on-hit, on-reversal, on-kill and on-hurt effects.
   { id: 'thunder_bell', name: 'Thunder Bell', icon: '🔔', cost: 38, desc: 'Every 4th weapon hit stuns that foe for {0.6}s. Bosses are stunned for 35% as long.', mods: { echoStun: 0.6 } },
-  { id: 'twin_fang', name: 'Twin Fang', icon: '🐍', cost: 40, desc: 'Weapon hits have a {25?100}% chance to hit a second time for 50% damage (max 100%).', mods: { doubleStrike: 0.25 }, minRarity: 'rare' },
+  { id: 'twin_fang', name: 'Twin Fang', icon: '🐍', cost: 40, desc: 'Weapon hits have a {25?100}% chance to hit a second time for 50% damage.', mods: { doubleStrike: 0.25 }, minRarity: 'rare' },
   { id: 'dusk_shard', name: 'Dusk Shard', icon: '🌒', cost: 38, desc: 'Reversals release a burst for {70}% weapon damage to nearby foes (0.7s cooldown).', mods: { revBurst: 0.7 } },
-  { id: 'banshee_veil', name: 'Banshee Veil', icon: '👻', cost: 36, desc: 'When a foe dies, nearby foes are slowed by {30?70}% for 2s (max 70%).', mods: { deathChill: 0.3 } },
-  { id: 'tinkers_oil', name: "Tinker's Oil", icon: '🛢️', cost: 34, desc: 'Weapon hits on the same foe land {20?60}% sooner (max 60%). Max swing speed +{12}%.', mods: { hitCdCut: 0.2, maxOmegaMult: 0.12 } },
+  { id: 'banshee_veil', name: 'Banshee Veil', icon: '👻', cost: 36, desc: 'When a foe dies, nearby foes are slowed by {30?70}% for 2s.', mods: { deathChill: 0.3 } },
+  { id: 'tinkers_oil', name: "Tinker's Oil", icon: '🛢️', cost: 34, desc: 'Weapon hits on the same foe land {20?60}% sooner. Max swing speed +{12}%.', mods: { hitCdCut: 0.2, maxOmegaMult: 0.12 } },
 ];
 
 export const GEAR_MAX_LEVEL = 5;
