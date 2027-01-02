@@ -55,20 +55,22 @@ export function defaultHeroLook() {
 export function drawHeroCape(ctx, p, look, t, moveK) {
   if (look.cape === 'none') return;
   const short = look.cape === 'short';
+  const mk = Math.min(2.1, moveK + (p.dashT > 0 ? 0.85 : 0));
   ctx.save();
   ctx.translate(p.x, p.y + 3 + Math.sin(p.walkT) * 1.3);
   ctx.rotate(Math.atan2(p.faceY, p.faceX));
-  const wave = Math.sin(p.walkT * 1.4) * (2 + moveK * 2.5);
+  const wave = Math.sin(p.walkT * 1.4) * (2 + mk * 2.5);
   const len = short ? 16 : 29;
+  moveK = mk;
   const cg = cachedGrad(ctx, `cape|${look.capeA}|${look.capeB}|${len}`, (c) => {
     const g = c.createLinearGradient(-8, 0, -len, 0);
     g.addColorStop(0, look.capeA); g.addColorStop(1, look.capeB);
     return g;
   });
   if (short) {
-    ctx.beginPath(); ctx.moveTo(-6, -6); ctx.quadraticCurveTo(-13, -7 + wave, -len - moveK * 3, wave); ctx.quadraticCurveTo(-12, 5 + wave, -6, 6); ctx.closePath();
+    ctx.beginPath(); ctx.moveTo(-6, -6); ctx.quadraticCurveTo(-13, -7 + wave, -len - moveK * 4, wave); ctx.quadraticCurveTo(-12, 5 + wave, -6, 6); ctx.closePath();
   } else {
-    ctx.beginPath(); ctx.moveTo(-7, -9); ctx.quadraticCurveTo(-19, -11 + wave, -len - moveK * 4, wave * 1.2); ctx.quadraticCurveTo(-19, 10 + wave, -7, 9); ctx.closePath();
+    ctx.beginPath(); ctx.moveTo(-7, -9); ctx.quadraticCurveTo(-19, -11 + wave, -len - moveK * 5.5, wave * 1.2); ctx.quadraticCurveTo(-19, 10 + wave, -7, 9); ctx.closePath();
   }
   ctx.fillStyle = cg; ctx.fill(); ctx.strokeStyle = look.capeLine; ctx.lineWidth = 2.2; ctx.lineJoin = 'round'; ctx.stroke();
   ctx.restore();
@@ -207,13 +209,19 @@ function rgbaDark(hex, a) { return hex; }
 export function drawHero(ctx, p, look, t, moveK) {
   ctx._walkT = p.walkT;
   const flip = p.faceX < -0.05 ? -1 : 1;
-  const bob = Math.sin(p.walkT) * 1.3;
+  const mk = Math.max(0, moveK || 0);
+  const dashK = p.dashT > 0 ? 1 : 0;
+  const bob = Math.sin(p.walkT) * 1.3 * Math.min(1, mk + 0.15);
   ctx.save();
   ctx.translate(p.x, p.y + bob);
-  ctx.scale(flip * look.size, look.size);
+  // Lean into movement; stretch along the dash direction during a dash burst.
+  ctx.rotate(clamp(mk, 0, 1.2) * 0.07 + dashK * 0.1);
+  const stretch = 1 + dashK * 0.16;
+  const pinch = 1 - dashK * 0.09;
+  ctx.scale(flip * look.size * stretch, look.size * pinch);
 
   // Feet
-  const step = Math.sin(p.walkT) * 2.2 * Math.min(1, moveK);
+  const step = Math.sin(p.walkT) * 2.2 * Math.min(1, mk);
   ellipse(ctx, -7, 15.5 + step, 5.2, 3.6); ctx.fillStyle = shade(look.dark, 0.15); ctx.fill(); ctx.strokeStyle = look.dark; ctx.lineWidth = 2; ctx.stroke();
   ellipse(ctx, 7, 15.5 - step, 5.2, 3.6); ctx.fill(); ctx.stroke();
 

@@ -30,7 +30,7 @@ export const ENEMIES = {
     spinSap: 0.02, interruptible: true, blurb: 'Fast and fragile. Lunges from farther away than a Runner.',
   },
   pikeman: {
-    name: 'Orc Pikeman', sprite: 'grunt', ai: 'melee', hp: 44, speed: 96, radius: 18, damage: 13, xp: 14, coins: 4, color: '#8fd65a',
+    name: 'Orc Pikeman', sprite: 'pikeman', ai: 'melee', hp: 44, speed: 96, radius: 18, damage: 13, xp: 14, coins: 4, color: '#8fd65a',
     windup: 0.5, recover: 0.34, cooldown: 1.25, range: 168, arc: 0.95, knockResist: 0.95,
     spinSap: 0.035, interruptible: true, blurb: 'Very long spear. Strikes from outside most weapon reaches.',
     alert: 'Orc Pikeman: Very long spear. Strikes from outside most weapon reaches.',
@@ -458,13 +458,16 @@ export function makeWaveDef(n, rng, opts = {}) {
     if (stage === WAVES_PER_LEVEL) {
       const bossDef = makeBossDef(level, rng);
       // Endless bosses use bossHpTargetForLevel(level): above the final story boss and growing each level.
-      const enemies = pickAdds(rng, pool, Math.min(10, 4 + (over % 4)));
+      // Boss escorts grow near-exponentially with the endless level, capped for readability.
+      const enemies = pickAdds(rng, pool, Math.min(20, Math.round(4 * Math.pow(1.11, over))));
       return {
         ...base, name: bossDef.name, sub: bossBannerSub(bossDef),
         bossWave: true, bossDef, enemies, pillars: 0,
       };
     }
-    const enemies = pickAdds(rng, pool, 28, stage === 1 ? 3 : 4);
+    // Endless hordes grow near-exponentially from 28 foes, capped at 52.
+    const hordeSize = Math.min(52, Math.round(28 * Math.pow(1.10, over - 1)));
+    const enemies = pickAdds(rng, pool, hordeSize, stage === 1 ? 3 : 4);
     return {
       ...base, name: stage === 1 ? 'Endless Halls' : 'Endless Horde',
       sub: rpick(rng, WAVE_SUBS_LATE), enemies, pillars: 0,
@@ -492,11 +495,10 @@ export function makeWaveDef(n, rng, opts = {}) {
   }
   // Normal wave from this world's own pool. Waves get longer as the story goes on.
   const typeCount = Math.min(pool.length, stage === 1 ? 3 : 4);
-  // Wave size follows the level, not the raw wave number: the early procedural
-  // levels open with small waves (close to the hand-made opening waves) so the
-  // first heavy worlds do not swamp a young build. The horde grows steadily
-  // through the story and reaches the cap in the final world.
-  const totalEnemies = Math.min(28, 6 + Math.floor((level - 1) * 1.35) + rint(rng, 1, 3));
+  // Wave size grows near-exponentially with the story level (x1.115 a level),
+  // from 6 foes at level 1 to the cap of 34 near the final world.
+  const waveBase = 6 * Math.pow(1.115, level - 1);
+  const totalEnemies = Math.min(34, Math.max(6, Math.round(waveBase * (0.94 + rng() * 0.12))));
   const enemies = pickAdds(rng, pool, totalEnemies, typeCount);
   const pillars = 0; // see Game.pillarSpawnCount()
   const floorNames = WORLD_FLOORS[world.id] || [world.name, 'Inner Halls'];

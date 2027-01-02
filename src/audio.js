@@ -172,20 +172,40 @@ export class Sfx {
   hit(power = 0.5, axe = false) {
     if (this.throttle('hit', 45)) return;
     const p = Math.max(0.2, Math.min(1, power));
-    this.tone(axe ? 150 : 190, 0.12, 'triangle', 0.35 + p * 0.25, axe ? 55 : 75);
-    this.noise(0.07 + p * 0.05, 0.18 + p * 0.22, axe ? 700 : 1100, 0.9);
-    if (p > 0.78) this.tone(720 + p * 300, 0.09, 'square', 0.08, 300);
+    // Weighty, layered impact: low thump + body tone + noise crack + bright ping.
+    this.tone(axe ? 150 : 190, 0.11, 'triangle', 0.32 + p * 0.24, axe ? 55 : 75);
+    this.tone(axe ? 62 : 78, 0.15 + p * 0.05, 'sine', 0.20 + p * 0.16, 38);
+    this.noise(0.06 + p * 0.05, 0.18 + p * 0.2, axe ? 680 : 1150, 0.9);
+    this.noise(0.03, 0.10 + p * 0.05, 3200, 2.2, 0, 'highpass');
+    if (p > 0.72) this.tone(640 + p * 320, 0.1, 'square', 0.07, 280, 0.012);
+    if (p > 0.9) this.tone(1480, 0.15, 'sine', 0.08, 2100, 0.02);
   }
 
   crit() {
-    this.tone(880, 0.09, 'square', 0.12, 1400);
-    this.tone(1320, 0.12, 'sine', 0.12, 1760, 0.02);
+    this.tone(760, 0.07, 'square', 0.10, 1220);
+    this.tone(1180, 0.12, 'triangle', 0.16, 1880, 0.012);
+    this.tone(2320, 0.19, 'sine', 0.10, 2900, 0.035);
+    this.noise(0.08, 0.15, 4200, 2.5, 0, 'highpass');
   }
 
-  kill() {
-    if (this.throttle('kill', 60)) return;
-    this.tone(220, 0.16, 'sawtooth', 0.16, 70);
-    this.noise(0.14, 0.22, 600, 0.8);
+  kill(heavy = 0.4) {
+    if (this.throttle('kill', 50)) return;
+    const k = Math.max(0.2, Math.min(1, heavy));
+    this.tone(235 + k * 45, 0.18, 'sawtooth', 0.15 + k * 0.08, 65);
+    this.tone(72, 0.22 + k * 0.08, 'sine', 0.18 + k * 0.14, 40);
+    this.noise(0.16 + k * 0.1, 0.2 + k * 0.08, 520 + 400 * k, 0.8);
+    if (k > 0.6) {
+      this.noise(0.14, 0.13, 1900, 1.1, 0, 'bandpass');
+      this.tone(880, 0.18, 'triangle', 0.08, 420, 0.02);
+    }
+  }
+
+  /** Soft alternating footfall for movement. */
+  step(right = true) {
+    if (this.throttle('step', 140)) return;
+    const f = right ? 1 : 0.86;
+    this.noise(0.045, 0.04, 185 * f, 1.1, 0, 'lowpass');
+    this.tone(68 * f, 0.055, 'sine', 0.04, 42);
   }
 
   hurt() {
@@ -249,9 +269,27 @@ export class Sfx {
   }
 
   dash() {
-    if (this.throttle('dash', 120)) return;
-    this.tone(280, 0.16, 'sine', 0.16, 760);
-    this.noise(0.16, 0.15, 1600, 1, 0, 'bandpass');
+    if (this.throttle('dash', 100)) return;
+    // Layered whoosh: a rising body sweep, an airy band-pass rush and a sharp top hiss.
+    this.tone(190, 0.2, 'sine', 0.18, 640);
+    this.tone(440, 0.1, 'triangle', 0.08, 1080, 0.02);
+    this.noise(0.24, 0.24, 1250, 1.3, 0, 'bandpass');
+    this.noise(0.12, 0.13, 3600, 1.8, 0, 'highpass');
+  }
+
+  /** Light landing puff as the dash burst ends. */
+  dashEnd() {
+    if (this.throttle('dashEnd', 60)) return;
+    this.tone(250, 0.1, 'sine', 0.08, 130);
+    this.noise(0.1, 0.09, 720, 1.2, 0, 'lowpass');
+  }
+
+  /** Bladestep cut through a foe. */
+  slice() {
+    if (this.throttle('slice', 50)) return;
+    this.noise(0.12, 0.22, 2600, 1.6, 0, 'bandpass');
+    this.noise(0.08, 0.1, 5200, 2, 0.01, 'highpass');
+    this.tone(640, 0.12, 'triangle', 0.1, 220);
   }
 
   telegraph(boss = false) {
